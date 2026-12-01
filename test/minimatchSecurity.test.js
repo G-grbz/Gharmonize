@@ -30,7 +30,7 @@ test('all installed glob consumers resolve patched minimatch with their supporte
     const { api, version } = minimatchFor(requester);
     assert.match(version, /^11\./, requester);
     const [, minor, patch] = version.split('.').map(Number);
-    assert.ok(minor > 0 || patch >= 1, requester);
+    assert.ok(minor > 0 || patch >= 8, requester);
     for (const name of ['Minimatch', 'minimatch', 'match']) assert.equal(typeof api[name], 'function', requester);
     assert.ok(Array.isArray(new api.Minimatch('**/*.js', { dot: true }).set));
     assert.equal(api.minimatch('nested/library.node', '*.node', { matchBase: true }), true);
@@ -42,7 +42,7 @@ test('all installed glob consumers resolve patched minimatch with their supporte
   for (const [name, { version }] of copies) {
     assert.match(version, /^11\./, name);
     const [, minor, patch] = version.split('.').map(Number);
-    assert.ok(minor > 0 || patch >= 1, name);
+    assert.ok(minor > 0 || patch >= 8, name);
   }
   assert.equal(typeof require('@electron/asar').createPackageFromStreams, 'function');
   assert.equal(typeof require('@electron/universal').makeUniversalApp, 'function');
@@ -55,8 +55,8 @@ test('globparts amplification is bounded in a time- and memory-limited child', (
     cwd: project, encoding: 'utf8', timeout: 10000, maxBuffer: 8192
   });
   const data = JSON.parse(result);
-  assert.ok(data.small <= 8);
-  assert.ok(data.large <= 64);
+  assert.ok(data.small === null || (Number.isInteger(data.small) && data.small <= 8));
+  assert.ok(data.large === null || (Number.isInteger(data.large) && data.large <= 64));
 });
 
 test('readdir-glob preserves dotfiles, braces, globstar, ignore and literal filename behavior', async t => {

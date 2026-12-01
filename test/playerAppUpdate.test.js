@@ -78,3 +78,24 @@ test('after updating, the old notice is read; failures and odd answers announce 
   await createAppUpdateWatch({ db: db2, currentVersion: '2.0.1', fetchImpl: github([], { tag_name: 'nightly' }), logger: quiet }).check({ force: true })
   assert.deepEqual(notes2(admin2), [])
 })
+
+test('an older build on data last checked by a current build is told without waiting a day', async (t) => {
+  const { db, admin, notes } = await setup(t)
+  const calls = []
+  let clock = 1_000_000
+  const release = { tag_name: 'v2.2.0', html_url: 'https://github.com/G-grbz/Gharmonize/releases/tag/v2.2.0' }
+  // v2.2.0 checked first: nothing to announce, the answer is remembered.
+  await createAppUpdateWatch({ db, currentVersion: '2.2.0', fetchImpl: github(calls, release), now: () => clock, logger: quiet }).check()
+  assert.deepEqual(notes(admin), [])
+
+  // v2.1.0 starts on the same data an hour later: within the day, so GitHub
+  // is not asked again, but the remembered newer release is announced once.
+  clock += 60 * 60 * 1000
+  const older = createAppUpdateWatch({ db, currentVersion: '2.1.0', fetchImpl: github(calls, release), now: () => clock, logger: quiet })
+  assert.equal((await older.check()).available, true)
+  assert.equal(calls.length, 1)
+  assert.equal(notes(admin).length, 1)
+  assert.equal(notes(admin)[0].title, 'Gharmonize v2.2.0')
+  await older.check()
+  assert.equal(notes(admin).length, 1)
+})

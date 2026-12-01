@@ -59,10 +59,27 @@ export function createAppUpdateWatch({ db, currentVersion = readAppVersion(), fe
     return { version, url }
   }
 
+  function announce(next, version, url) {
+    if (!isNewerVersion(version, currentVersion) || next.announced === version) return next
+    const data = JSON.stringify({ version, current: currentVersion, url })
+    for (const admin of stmt.admins.all()) stmt.notify.run(admin.id, `Gharmonize v${version}`, url, data, now())
+    logger.log?.(`🆕 [player] Gharmonize v${version} is available (running v${currentVersion})`)
+    return { ...next, announced: version }
+  }
+
   async function run({ force }) {
     const before = state()
     if (before.announced && !isNewerVersion(before.announced, currentVersion)) stmt.settle.run(now())
-    if (!force && before.checkedAt && now() - before.checkedAt < everyMs) return status()
+    if (!force && before.checkedAt && now() - before.checkedAt < everyMs) {
+      // The last answer may already be newer than what runs now (an older
+      // build started on the same data, or the check was made by a build
+      // that was itself current): announce it without asking GitHub again.
+      if (before.latest && before.url) {
+        const next = announce(before, before.latest, before.url)
+        if (next !== before) setSetting(db, STATE_KEY, next)
+      }
+      return status()
+    }
     let latest
     try {
       latest = await fetchLatest()
@@ -71,14 +88,7 @@ export function createAppUpdateWatch({ db, currentVersion = readAppVersion(), fe
       logger.debug?.(`[player] update check failed: ${error?.message || error}`)
       return status()
     }
-    const next = { ...before, checkedAt: now(), latest: latest.version, url: latest.url }
-    if (isNewerVersion(latest.version, currentVersion) && before.announced !== latest.version) {
-      const data = JSON.stringify({ version: latest.version, current: currentVersion, url: latest.url })
-      for (const admin of stmt.admins.all()) stmt.notify.run(admin.id, `Gharmonize v${latest.version}`, latest.url, data, now())
-      next.announced = latest.version
-      logger.log?.(`🆕 [player] Gharmonize v${latest.version} is available (running v${currentVersion})`)
-    }
-    setSetting(db, STATE_KEY, next)
+    setSetting(db, STATE_KEY, announce({ ...before, checkedAt: now(), latest: latest.version, url: latest.url }, latest.version, latest.url))
     return status()
   }
 
