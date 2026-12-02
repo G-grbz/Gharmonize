@@ -44,6 +44,7 @@
     "cross-env": "^10.1.0",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.1",
+    "tar": "file:vendor/tar-compat",
     "wait-on": "^9.5.1"
   },
   "overrides": {
@@ -56,6 +57,7 @@
       ".": "^4.3.1",
       "glob@^13.0.2": "^14.0.7"
     },
+    "tar": "$tar",
     "temp@0.9.4": {
       "rimraf@~2.6.2": "file:../../vendor/temp-cleanup"
     }

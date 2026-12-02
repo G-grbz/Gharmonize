@@ -1,0 +1,15 @@
+{
+  "name": "@gharmonize/tar-compat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tar 8 adapter for the desktop build tools",
+  "license": "GPL-3.0-only",
+  "type": "commonjs",
+  "main": "index.cjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "tar-v8": "npm:tar@^8.0.5"
+  }
+}
