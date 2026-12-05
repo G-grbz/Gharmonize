@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
-    "electron": "^45.5.0",
+    "electron": "^45.6.0",
     "electron-builder": "^26.18.1",
     "tar": "file:vendor/tar-compat",
     "wait-on": "^9.5.1"
