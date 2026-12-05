@@ -66,8 +66,8 @@ export function metadataToRecord(meta, relPath) {
   const artistName = cleanText(common.artist, 512) || (artists.length ? artists.join(', ') : null) || fallback.artist || UNKNOWN_ARTIST
   const primaryArtist = artists[0] || artistName
   const albumTitle = cleanText(common.album, 512)
-  const albumArtist = cleanText(common.albumartist, 512) || (albumTitle ? primaryArtist : null)
-  const genre = cleanText(Array.isArray(common.genre) ? common.genre[0] : common.genre, 128)
+  const albumArtist = cleanText(common.albumArtist, 512) || (albumTitle ? primaryArtist : null)
+  const genre = cleanText(common.genres?.[0], 128)
   return {
     sourceKey: metadataSourceKey(meta),
     title: cleanText(common.title, 512) || fallback.title,
@@ -77,8 +77,8 @@ export function metadataToRecord(meta, relPath) {
     primaryArtist,
     albumTitle,
     albumArtist,
-    trackNo: toInt(common.track?.no) ?? fallback.trackNo,
-    discNo: toInt(common.disk?.no),
+    trackNo: toInt(common.trackNumber) ?? fallback.trackNo,
+    discNo: toInt(common.discNumber),
     year: toInt(common.year) || toInt(String(common.date || '').slice(0, 4)),
     genre,
     duration: toReal(format.duration),
@@ -90,9 +90,9 @@ export function metadataToRecord(meta, relPath) {
     container: cleanText(format.container, 64),
     lossless: format.lossless ? 1 : 0,
     hasLyrics: Array.isArray(common.lyrics) && common.lyrics.length > 0 ? 1 : 0,
-    isrc: cleanText(Array.isArray(common.isrc) ? common.isrc[0] : common.isrc, 32),
-    rgTrackGain: toReal(common.replaygain_track_gain?.dB),
-    rgAlbumGain: toReal(common.replaygain_album_gain?.dB),
+    isrc: cleanText(common.isrcs?.[0], 32),
+    rgTrackGain: toReal(common.replayGainTrackGain?.dB),
+    rgAlbumGain: toReal(common.replayGainAlbumGain?.dB),
     bpm: toReal(common.bpm)
   }
 }

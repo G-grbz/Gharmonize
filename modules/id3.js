@@ -207,24 +207,24 @@ export function buildRichId3v2Tags(meta = {}) {
   if (title) tags.title = title;
   if (artist) tags.artist = artist;
   if (album) tags.album = album;
-  if (albumArtist) tags.albumartist = albumArtist;
-  if (composer) tags.composer = composer;
-  if (genre) tags.genre = genre;
-  if (publisher) tags.label = publisher;
+  if (albumArtist) tags.albumArtist = albumArtist;
+  if (composer) tags.composers = composer;
+  if (genre) tags.genres = genre;
+  if (publisher) tags.labels = publisher;
   if (copyright) tags.copyright = copyright;
-  if (isrc) tags.isrc = isrc;
+  if (isrc) tags.isrcs = isrc;
   if (trackNumber) tags.track = trackNumber;
   if (partOfSet) tags.disk = partOfSet;
   if (releaseDate) {
     // ID3v2.4 records dates in TDRC/TDOR/TDRL; TYER and TDAT do not exist.
     tags.date = releaseDate;
-    tags.originaldate = releaseDate;
-    tags.releasedate = releaseDate;
+    tags.originalDate = releaseDate;
+    tags.releaseDate = releaseDate;
   } else if (year) {
     tags.date = year;
   }
   if (commentText) {
-    tags.comment = {
+    tags.comments = {
       language,
       text: commentText
     };

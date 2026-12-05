@@ -33,12 +33,12 @@ function fixturePatch(tags) {
   if (tags.title) patch.title = tags.title
   if (tags.artist) patch.artist = tags.artist
   if (tags.album) patch.album = tags.album
-  if (tags.albumartist) patch.albumartist = tags.albumartist
-  if (tags.genre) patch.genre = tags.genre
+  if (tags.albumartist) patch.albumArtist = tags.albumartist
+  if (tags.genre) patch.genres = tags.genre
   if (tags.year) patch.date = String(tags.year)
   const track = countPair(tags.trackNumber)
   if (track) patch.track = track
-  if (tags.comment) patch.comment = { text: String(tags.comment) }
+  if (tags.comment) patch.comments = { text: String(tags.comment) }
   const native = {}
   for (const item of tags.userDefinedText || []) native[`TXXX:${item.description}`] = item.value
   for (const item of tags.userDefinedUrl || []) native[`WXXX:${item.description}`] = item.url

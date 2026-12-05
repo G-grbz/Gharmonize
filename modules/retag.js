@@ -108,9 +108,10 @@ function metadataFromParsed(filePath, parsed = {}, libraryRoot = null) {
   const parentAlbum = libraryRoot && path.resolve(parentDirectory) !== path.resolve(libraryRoot)
     ? path.basename(parentDirectory).trim()
     : "";
-  const releaseDate = firstText(common.originaldate || common.date || "");
+  const releaseDate = firstText(common.originalDate || common.date || "");
   const releaseYear = numberOrNull(common.year) || numberOrNull(releaseDate.slice(0, 4));
-  const isrc = firstText(common.isrc);
+  const isrc = firstText(common.isrcs);
+  const label = firstText(common.labels);
   const sourceUrl = taggedUrl(parsed, "SOURCE_URL") || firstText(common.website);
 
   return {
@@ -121,21 +122,21 @@ function metadataFromParsed(filePath, parsed = {}, libraryRoot = null) {
     retag_lookup_artist: hints.lookupArtist,
     retag_lookup_title: hints.lookupTitle,
     album: firstText(common.album) || parentAlbum,
-    album_artist: firstText(common.albumartist) || hints.artist,
+    album_artist: firstText(common.albumArtist) || hints.artist,
     release_year: releaseYear ? String(releaseYear) : "",
     release_date: releaseDate,
-    track_number: numberOrNull(common.track?.no) || hints.trackNumber,
-    track_total: numberOrNull(common.track?.of),
-    disc_number: numberOrNull(common.disk?.no) || hints.discNumber,
-    disc_total: numberOrNull(common.disk?.of),
-    genre: firstText(common.genre),
+    track_number: numberOrNull(common.trackNumber) || hints.trackNumber,
+    track_total: numberOrNull(common.trackTotal),
+    disc_number: numberOrNull(common.discNumber) || hints.discNumber,
+    disc_total: numberOrNull(common.discTotal),
+    genre: firstText(common.genres),
     copyright: firstText(common.copyright),
-    label: firstText(common.label),
-    publisher: firstText(common.label),
+    label,
+    publisher: label,
     isrc,
     webpage_url: sourceUrl,
     coverUrl: taggedUrl(parsed, "COVER_URL") || youtubeThumbnailFromUrl(sourceUrl),
-    comment: firstText(common.comment),
+    comment: firstText(common.comments),
     lyrics: firstText(common.lyrics),
     duration_ms: Number.isFinite(parsed.format?.duration)
       ? Math.round(Number(parsed.format.duration) * 1000)
