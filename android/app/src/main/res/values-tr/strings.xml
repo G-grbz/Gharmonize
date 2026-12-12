@@ -292,9 +292,13 @@
   <string name="eq_loudness">Kısık seste dinleme</string>
   <string name="eq_custom">Özel</string>
   <string name="eq_auto_preamp">Otomatik pay</string>
-  <string name="eq_auto_preamp_hint">En büyük yükseltme kadar seviyeyi düşürür; ses hiç bozulmaz.</string>
+  <string name="eq_auto_preamp_hint">En yüksek bant artışını dengeler. Sınırlayıcı iki ekolayzerden sonra sesin tepe noktalarını yumuşatır.</string>
   <string name="eq_preamp">Ön kazanç: %1$s dB</string>
   <string name="eq_reset">Sıfırla</string>
+  <string name="settings_cover">Kapak görünümü</string>
+  <string name="cover_classic">Klasik</string>
+  <string name="cover_immersive">Kenardan kenara kapak</string>
+  <string name="now_playing_eq">EQ · %1$s</string>
   <string name="settings_progress">İlerleme çubuğu görünümü</string>
   <string name="settings_cover_volume">Kapakta ses yayı</string>
   <string name="settings_cover_volume_hint">Kapağın sağındaki yay boyunca parmağını kaydırarak sesi aç / kıs.</string>

@@ -28,7 +28,7 @@ object AudioEq {
 
   class Params(val enabled: Boolean, val gains: FloatArray, val autoPreamp: Boolean, val manualPreampDb: Float) {
     /** Boosts are compensated so they can't push the music into clipping. */
-    val preampDb: Float get() = if (autoPreamp) -max(0f, gains.maxOrNull() ?: 0f) else manualPreampDb
+    val preampDb: Float get() = if (autoPreamp) -gains.fold(0f) { peak, db -> max(peak, db) } else manualPreampDb
     val isNeutral: Boolean get() = !enabled || (gains.all { it == 0f } && preampDb == 0f)
   }
 
@@ -51,6 +51,7 @@ object AudioEq {
     "loudness" to floatArrayOf(5f, 4f, 1.5f, 0f, -1f, 0f, -0.5f, 1f, 4f, 4.5f),
   )
 
+  @Volatile internal var bypass = false
   @Volatile var params = Params(false, FloatArray(FREQS.size), true, 0f)
     private set
   @Volatile var preset: String = "flat"
@@ -66,11 +67,7 @@ object AudioEq {
     val gains = FloatArray(FREQS.size) { i -> next.gains.getOrElse(i) { 0f }.coerceIn(-MAX_DB, MAX_DB) }
     params = Params(next.enabled, gains, next.autoPreamp, next.manualPreampDb.coerceIn(-MAX_DB, 6f))
     preset = presetId
-    prefs.eqEnabled = next.enabled
-    prefs.eqGains = gains
-    prefs.eqAutoPreamp = next.autoPreamp
-    prefs.eqPreamp = params.manualPreampDb
-    prefs.eqPreset = presetId
+    prefs.saveGraphic(next.enabled, gains, next.autoPreamp, params.manualPreampDb, presetId)
   }
 }
 
@@ -79,98 +76,259 @@ object AudioEq {
  * pre-amplification and a soft limiter that only acts on the loudest peaks.
  */
 @OptIn(UnstableApi::class)
-class EqualizerProcessor : BaseAudioProcessor() {
-  private var applied: AudioEq.Params? = null
-  private var bands = 0
-  // Per band: b0 b1 b2 a1 a2 (normalized); per band and channel: z1 z2.
-  private var coef = FloatArray(0)
-  private var state = FloatArray(0)
-  private var preamp = 1f
+class EqualizerProcessor(private val stream: PlaybackStream = PlaybackStream()) : BaseAudioProcessor() {
+  private var current = Bank()
+  private var target = Bank()
+  private var fadeFrames = 0
+  private var fading = 0
+  private var channel = 0
 
-  override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-    if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
-      return AudioProcessor.AudioFormat.NOT_SET
-    }
-    return inputAudioFormat
-  }
+  override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
+    if (supported(inputAudioFormat)) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
 
-  override fun onFlush() {
-    applied = null
-    state = FloatArray(0)
+  private fun supported(format: AudioProcessor.AudioFormat) =
+    format.sampleRate > 0 && format.channelCount > 0 &&
+      (format.encoding == C.ENCODING_PCM_16BIT || format.encoding == C.ENCODING_PCM_FLOAT)
+
+  override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+    channel = 0
+    fading = 0
+    current.params = null
+    if (!supported(inputAudioFormat)) return
+    fadeFrames = maxOf(1, inputAudioFormat.sampleRate / 50)
+    current.reserve(inputAudioFormat.channelCount)
+    target.reserve(inputAudioFormat.channelCount)
   }
 
   override fun onReset() {
-    applied = null
-    state = FloatArray(0)
-    coef = FloatArray(0)
-  }
-
-  private fun prepare(p: AudioEq.Params) {
-    val rate = inputAudioFormat.sampleRate.toFloat()
-    val channels = inputAudioFormat.channelCount
-    val active = AudioEq.FREQS.indices.filter { p.gains[it] != 0f && AudioEq.FREQS[it] < rate * 0.45f }
-    val next = FloatArray(active.size * 5)
-    active.forEachIndexed { n, i ->
-      // RBJ cookbook peaking filter, about one octave wide.
-      val a = 10.0.pow(p.gains[i] / 40.0)
-      val w0 = 2.0 * PI * AudioEq.FREQS[i] / rate
-      val alpha = sin(w0) / (2.0 * 1.41)
-      val a0 = 1.0 + alpha / a
-      next[n * 5] = ((1.0 + alpha * a) / a0).toFloat()
-      next[n * 5 + 1] = ((-2.0 * cos(w0)) / a0).toFloat()
-      next[n * 5 + 2] = ((1.0 - alpha * a) / a0).toFloat()
-      next[n * 5 + 3] = ((-2.0 * cos(w0)) / a0).toFloat()
-      next[n * 5 + 4] = ((1.0 - alpha / a) / a0).toFloat()
-    }
-    // Keep the filter memory when only the gains change, so there is no click.
-    if (state.size != active.size * channels * 2 || active.size != bands) state = FloatArray(active.size * channels * 2)
-    bands = active.size
-    coef = next
-    preamp = 10f.pow(p.preampDb / 20f)
-    applied = p
+    current = Bank()
+    target = Bank()
   }
 
   override fun queueInput(inputBuffer: ByteBuffer) {
-    val remaining = inputBuffer.remaining()
-    if (remaining == 0) return
+    val format = inputAudioFormat
+    if (!supported(format) || !inputBuffer.hasRemaining()) return
+    val floating = format.encoding == C.ENCODING_PCM_FLOAT
+    val bytes = if (floating) 4 else 2
+    val size = inputBuffer.remaining() / bytes * bytes
+    if (size == 0) return
+    // Media3 clears reused buffers to capacity, which can exceed the final
+    // decoder block. Bound reads and writes to this block's complete samples.
+    val out = replaceOutputBuffer(size)
+    out.limit(size)
     val p = AudioEq.params
-    val out = replaceOutputBuffer(remaining)
-    if (p.isNeutral) {
-      out.put(inputBuffer)
-      out.flip()
-      return
+    val profile = AutoEq.selected.value
+    val effects = AudioTools.effects.value
+    val tags = stream.info.tags
+    if (AudioEq.bypass) {
+      // No filter tail, limiter, re-quantization or floating point conversion.
+      current.params = null
+      fading = 0
+    } else if (current.params == null) {
+      current.prepare(format.sampleRate, format.channelCount, p, profile, effects, tags)
+    } else if (fading == 0 && (current.params !== p || current.profile !== profile ||
+        current.effects !== effects || (effects.replay != ReplayMode.OFF && current.tags !== tags))) {
+      target.prepare(format.sampleRate, format.channelCount, p, profile, effects, tags)
+      fading = fadeFrames * 2
     }
-    if (applied !== p) prepare(p)
-    val channels = inputAudioFormat.channelCount
-    val isFloat = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
-    val src = inputBuffer.order(ByteOrder.nativeOrder())
-    var ch = 0
-    while (src.hasRemaining()) {
-      var x = (if (isFloat) src.float else src.short / 32768f) * preamp
+    current.minRatio = 1.0
+    target.minRatio = 1.0
+    if (current.params == null || (current.dry && fading == 0)) {
+      val limit = inputBuffer.limit()
+      inputBuffer.limit(inputBuffer.position() + size)
+      out.put(inputBuffer)
+      inputBuffer.limit(limit)
+      channel = (channel + size / bytes) % format.channelCount
+    } else {
+      val src = inputBuffer.order(ByteOrder.nativeOrder())
+      repeat(size / bytes) {
+        val sample = if (floating) src.float.toDouble() else src.short / 32768.0
+        val input = if (sample.isFinite()) sample else 0.0
+        var y = current.process(input, channel)
+        if (fading > 0) {
+          val next = target.process(input, channel)
+          if (fading <= fadeFrames) y += (next - y) * (1.0 - fading.toDouble() / fadeFrames)
+        }
+        if (floating) out.putFloat(y.toFloat()) else out.putShort((y * 32768).roundToInt().coerceIn(-32768, 32767).toShort())
+        if (++channel == format.channelCount) {
+          channel = 0
+          if (fading > 0 && --fading == 0) {
+            val old = current
+            current = target
+            target = old
+          }
+        }
+      }
+    }
+    stream.meter(size / bytes, format.sampleRate * format.channelCount, minOf(current.minRatio, target.minRatio))
+    out.flip()
+  }
+
+  // Run the new cascade for 20 ms to settle its delay lines, then crossfade
+  // for 20 ms without delaying audio. Rapid edits coalesce while fading,
+  // so a changed filter never inherits an unrelated band's delay elements.
+  private class Bank {
+    var params: AudioEq.Params? = null
+    var profile: HeadphoneProfile? = null
+    var effects: Effects? = null
+    var tags: ReplayTags? = null
+    private var mix = 0.0
+    private var alpha = 0.0
+    private var left = 0.0
+    private var right = 0.0
+    private var previousLeft = 0.0
+    private val capacity = AudioEq.FREQS.size + 2 * HeadphoneProfile.MAX_FILTERS
+    private val coef = DoubleArray(capacity * 5)
+    private var state = DoubleArray(0)
+    private var bands = 0
+    var minRatio = 1.0
+    private var gain = 1.0
+    val dry get() = bands == 0 && gain == 1.0 && mix == 0.0
+
+    fun reserve(channels: Int) {
+      val needed = capacity * channels * 2
+      if (state.size < needed) state = DoubleArray(needed)
+    }
+
+    fun prepare(rate: Int, channels: Int, p: AudioEq.Params, headphone: HeadphoneProfile?,
+      settings: Effects, replay: ReplayTags) {
+      effects = settings
+      tags = replay
+      mix = if (channels == 2) settings.crossfeed.mix else 0.0
+      alpha = 1.0 - kotlin.math.exp(-2.0 * PI * 700 / rate)
+      left = 0.0
+      right = 0.0
+      previousLeft = 0.0
+      state.fill(0.0)
+      params = p
+      profile = headphone
+      bands = 0
+      val graphicDb = if (p.enabled) p.preampDb.toDouble() else 0.0
+      val parametric = settings.activePeq
+      val total = graphicDb + (headphone?.preampDb ?: 0.0) + (parametric?.preampDb ?: 0.0) +
+        (replay.gain(settings.replay) ?: 0.0)
+      gain = 10.0.pow(total / 20.0)
+      if (headphone != null) {
+        for (i in headphone.filters.indices) {
+          val f = headphone.filters[i]
+          add(rate, f.type, f.hz, f.db, f.q)
+        }
+      }
+      if (parametric != null) {
+        for (i in parametric.filters.indices) {
+          val f = parametric.filters[i]
+          add(rate, f.type, f.hz, f.db, f.q)
+        }
+      }
+      if (p.enabled) {
+        for (i in AudioEq.FREQS.indices) {
+          val hz = AudioEq.FREQS[i].toDouble()
+          if (hz < rate * 0.45) add(rate, FilterType.PK, hz, p.gains[i].toDouble(), 1.41)
+        }
+      }
+    }
+
+    // RBJ peaking and Q-based shelving biquads, normalized by a0.
+    private fun add(rate: Int, type: FilterType, hz: Double, db: Double, q: Double) {
+      if (db == 0.0 || hz >= rate * 0.5) return
+      val a = 10.0.pow(db / 40.0)
+      val w = 2 * PI * hz / rate
+      val c = cos(w)
+      val alpha = sin(w) / (2 * q)
+      if (type == FilterType.PK) {
+        store(1 + alpha * a, -2 * c, 1 - alpha * a, 1 + alpha / a, -2 * c, 1 - alpha / a)
+      } else {
+        val sign = if (type == FilterType.LSC) 1.0 else -1.0
+        val beta = 2 * kotlin.math.sqrt(a) * alpha
+        val plus = a + 1
+        val minus = a - 1
+        val b = plus - sign * minus * c
+        val d = plus + sign * minus * c
+        store(a * (b + beta), 2 * a * (sign * minus - plus * c), a * (b - beta),
+          d + beta, -2 * (sign * minus + plus * c), d - beta)
+      }
+    }
+
+    private fun store(b0: Double, b1: Double, b2: Double, a0: Double, a1: Double, a2: Double) {
+      val i = bands++ * 5
+      coef[i] = b0 / a0
+      coef[i + 1] = b1 / a0
+      coef[i + 2] = b2 / a0
+      coef[i + 3] = a1 / a0
+      coef[i + 4] = a2 / a0
+    }
+
+    // Evaluate the exact audio coefficients on demand, outside playback.
+    fun response(w: Double, includeCrossfeed: Boolean): Double {
+      val c = cos(w)
+      val s = sin(w)
+      val c2 = cos(2 * w)
+      val s2 = sin(2 * w)
+      var db = 20 * kotlin.math.log10(gain)
+      if (includeCrossfeed && mix != 0.0) {
+        // Single-channel response of 1 - mix * alpha * z^-1 / (1 - pole * z^-1).
+        val pole = 1 - alpha
+        val zero = pole + mix * alpha
+        db += 10 * kotlin.math.log10((1 + zero * zero - 2 * zero * c) / (1 + pole * pole - 2 * pole * c))
+      }
       for (b in 0 until bands) {
-        val c = b * 5
-        val s = (b * channels + ch) * 2
+        val i = b * 5
+        val nr = coef[i] + coef[i + 1] * c + coef[i + 2] * c2
+        val ni = coef[i + 1] * s + coef[i + 2] * s2
+        val dr = 1 + coef[i + 3] * c + coef[i + 4] * c2
+        val di = coef[i + 3] * s + coef[i + 4] * s2
+        db += 10 * kotlin.math.log10((nr * nr + ni * ni) / (dr * dr + di * di))
+      }
+      return db
+    }
+
+    fun process(input: Double, channel: Int): Double {
+      if (dry) return input
+      // Exchange only the low-passed stereo difference. Mono stays unchanged
+      // and the direct high frequencies keep unity gain. Both channels use
+      // the same previous frame even when a buffer splits a stereo pair.
+      var x = input
+      if (mix > 0) {
+        if (channel == 0) {
+          previousLeft = left
+          left += alpha * (input - left)
+          x += mix * (right - previousLeft)
+        } else {
+          x += mix * (previousLeft - right)
+          right += alpha * (input - right)
+        }
+      }
+      x *= gain
+      var s = channel * capacity * 2
+      var c = 0
+      while (c < bands * 5) {
         val y = coef[c] * x + state[s]
         state[s] = coef[c + 1] * x - coef[c + 3] * y + state[s + 1]
         state[s + 1] = coef[c + 2] * x - coef[c + 4] * y
         x = y
+        c += 5
+        s += 2
       }
-      x = softLimit(x)
-      if (isFloat) out.putFloat(x) else out.putShort((x * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
-      ch = if (ch + 1 == channels) 0 else ch + 1
+      // Zero lookahead soft knee above about -1 dBFS.
+      val magnitude = abs(x)
+      if (magnitude <= 0.89) return x
+      // Leave one 16-bit step on both sides, even when tanh rounds to 1.
+      val width = 32767.0 / 32768.0 - 0.89
+      val limited = 0.89 + width * tanh((magnitude - 0.89) / width)
+      if (limited < minRatio * magnitude) minRatio = limited / magnitude
+      return Math.copySign(limited, x)
     }
-    out.flip()
   }
 
-  private fun softLimit(x: Float): Float {
-    val ax = abs(x)
-    if (ax <= LIMIT) return x
-    val over = LIMIT + (1f - LIMIT) * tanh((ax - LIMIT) / (1f - LIMIT))
-    return if (x < 0) -over else over
-  }
-
-  private companion object {
-    /** About -1 dBFS: everything below passes untouched. */
-    const val LIMIT = 0.89f
+  companion object {
+    fun curve(rate: Int, graphic: AudioEq.Params, profile: HeadphoneProfile?, effects: Effects, includeCrossfeed: Boolean = false): FloatArray {
+      val bank = Bank()
+      bank.prepare(rate, 2, graphic, profile, effects, ReplayTags())
+      val top = minOf(20000.0, rate * 0.499)
+      return FloatArray(129) { i ->
+        val hz = 20.0 * (top / 20.0).pow(i / 128.0)
+        bank.response(2 * PI * hz / rate, includeCrossfeed).toFloat()
+      }
+    }
   }
 }

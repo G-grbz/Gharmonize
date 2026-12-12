@@ -115,6 +115,10 @@ class Prefs(context: Context) {
     return old.takeIf { isDark == dark }
   }
 
+  var coverStyle: String
+    get() = sp.getString("cover_style", "classic") ?: "classic"
+    set(value) = sp.edit().putString("cover_style", value).apply()
+
   /** Now playing progress style, validated against PROGRESS_STYLES by the UI. */
   var progressStyle: String
     get() = sp.getString("progress_style", "ring") ?: "ring"
@@ -131,28 +135,83 @@ class Prefs(context: Context) {
     set(value) = sp.edit().putBoolean("cover_volume", value).apply()
 
   // ---- equalizer ----
-  var eqEnabled: Boolean
-    get() = sp.getBoolean("eq_enabled", false)
-    set(value) = sp.edit().putBoolean("eq_enabled", value).apply()
+  private var outputKey = ""
+  private fun audioKey(key: String) = outputKey + key
 
-  var eqPreset: String
-    get() = sp.getString("eq_preset", "flat") ?: "flat"
-    set(value) = sp.edit().putString("eq_preset", value).apply()
+  // The original preferences remain the shared default. Only explicit opt-in
+  // copies them to a dedicated device profile.
+  fun useOutput(key: String): Boolean {
+    outputKey = if (key.isNotEmpty() && sp.getBoolean("remember.$key", false)) "audio.$key." else ""
+    return outputKey.isNotEmpty()
+  }
 
-  var eqGains: FloatArray
+  fun rememberOutput(key: String, remember: Boolean) {
+    require(key.isNotEmpty())
+    val edit = sp.edit().putBoolean("remember.$key", remember)
+    if (remember) {
+      val prefix = "audio.$key."
+      edit.putBoolean(prefix + "eq_enabled", eqEnabled).putString(prefix + "eq_preset", eqPreset)
+        .putString(prefix + "eq_gains", sp.getString(audioKey("eq_gains"), "[]"))
+        .putBoolean(prefix + "eq_auto_preamp", eqAutoPreamp).putFloat(prefix + "eq_preamp", eqPreamp)
+        .putString(prefix + "auto_eq_profile", autoEqProfile).putString(prefix + "parametric", parametric)
+        .putBoolean(prefix + "peq_enabled", peqEnabled)
+        .putString(prefix + "replay", replay).putString(prefix + "crossfeed", crossfeed)
+    }
+    edit.apply()
+    useOutput(key)
+  }
+
+  var peqEnabled: Boolean
+    get() = sp.getBoolean(audioKey("peq_enabled"), true)
+    set(value) = sp.edit().putBoolean(audioKey("peq_enabled"), value).apply()
+
+  var parametric: String?
+    get() = sp.getString(audioKey("parametric"), null)
+    set(value) = sp.edit().putString(audioKey("parametric"), value).apply()
+
+  var replay: String?
+    get() = sp.getString(audioKey("replay"), null)
+    set(value) = sp.edit().putString(audioKey("replay"), value).apply()
+
+  var crossfeed: String?
+    get() = sp.getString(audioKey("crossfeed"), null)
+    set(value) = sp.edit().putString(audioKey("crossfeed"), value).apply()
+
+  var rememberedBypass: Boolean
+    get() = outputKey.isNotEmpty() && sp.getBoolean(audioKey("bypass"), false)
+    set(value) { if (outputKey.isNotEmpty()) sp.edit().putBoolean(audioKey("bypass"), value).apply() }
+
+  var autoEqProfile: String?
+    get() = sp.getString(audioKey("auto_eq_profile"), null)
+    set(value) = sp.edit().putString(audioKey("auto_eq_profile"), value).apply()
+
+  val eqEnabled: Boolean
+    get() = sp.getBoolean(audioKey("eq_enabled"), false)
+
+  val eqPreset: String
+    get() = sp.getString(audioKey("eq_preset"), "flat") ?: "flat"
+
+  val eqGains: FloatArray
     get() = runCatching {
-      val arr = JSONArray(sp.getString("eq_gains", "[]"))
+      val arr = JSONArray(sp.getString(audioKey("eq_gains"), "[]"))
       FloatArray(arr.length()) { arr.getDouble(it).toFloat() }
     }.getOrDefault(FloatArray(0))
-    set(value) = sp.edit().putString("eq_gains", JSONArray(value.map { it.toDouble() }).toString()).apply()
 
-  var eqAutoPreamp: Boolean
-    get() = sp.getBoolean("eq_auto_preamp", true)
-    set(value) = sp.edit().putBoolean("eq_auto_preamp", value).apply()
+  val eqAutoPreamp: Boolean
+    get() = sp.getBoolean(audioKey("eq_auto_preamp"), true)
 
-  var eqPreamp: Float
-    get() = sp.getFloat("eq_preamp", 0f)
-    set(value) = sp.edit().putFloat("eq_preamp", value).apply()
+  val eqPreamp: Float
+    get() = sp.getFloat(audioKey("eq_preamp"), 0f)
+
+  fun saveGraphic(enabled: Boolean, gains: FloatArray, auto: Boolean, preamp: Float, preset: String) {
+    val values = JSONArray()
+    gains.forEach { values.put(it.toDouble()) }
+    sp.edit().putBoolean(audioKey("eq_enabled"), enabled)
+      .putString(audioKey("eq_gains"), values.toString())
+      .putBoolean(audioKey("eq_auto_preamp"), auto)
+      .putFloat(audioKey("eq_preamp"), preamp)
+      .putString(audioKey("eq_preset"), preset).apply()
+  }
 
   val signedIn: Boolean get() = !token.isNullOrBlank() && servers.isNotEmpty()
 

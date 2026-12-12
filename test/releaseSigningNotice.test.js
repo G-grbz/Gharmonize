@@ -16,11 +16,19 @@ test('current release versions agree and the public policy discloses unsigned Wi
     'NSIS installer', 'standalone portable executable', 'portable-folder ZIP',
     'do not provide Windows Authenticode trust'
   ]) assert.ok(notes.includes(text), text);
-  for (const file of ['README.md', 'SECURITY.md', 'CODE_SIGNING_POLICY.md']) {
+  for (const file of ['SECURITY.md', 'CODE_SIGNING_POLICY.md']) {
     const source = fs.readFileSync(file, 'utf8');
     assert.ok(source.includes(tag));
     assert.ok(source.includes('trusted Authenticode signature'));
   }
+});
+
+test('README keeps the Windows signing warning independent of release versions', () => {
+  const readme = fs.readFileSync('README.md', 'utf8');
+  assert.ok(readme.includes('Windows builds do not carry a trusted Authenticode signature'));
+  assert.ok(readme.includes('Public releases never use test certificates'));
+  assert.ok(readme.includes('](CODE_SIGNING_POLICY.md)'));
+  assert.doesNotMatch(readme, /\bv?\d+\.\d+\.\d+\b/);
 });
 
 test('public documentation makes no signing-provider claims while Windows artifacts remain unsigned', () => {

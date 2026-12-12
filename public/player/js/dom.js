@@ -328,35 +328,57 @@ export function closeMenu() {
   if (openMenu) { openMenu.remove(); openMenu = null }
 }
 
-// items: [{ label, icon, run, danger, disabled, submenu: async () => items }] | 'sep'
+// items: [{ label, icon, run, danger, disabled, checked, title, submenu: () => items }] | 'sep'
 export function contextMenu(items, at) {
   closeMenu()
   const menu = h('div', { class: 'menu', role: 'menu' })
-  const build = (list) => {
+  let navigation = 0
+  function show(page, focusItem = null) {
+    navigation += 1
     clear(menu)
+    let focusButton = null
+    const back = { label: t('player.common.back'), icon: 'chevL' }
+    const list = page.parent ? [back, 'sep', ...page.items] : page.items
     for (const item of list.filter(Boolean)) {
       if (item === 'sep') { menu.append(h('div', { class: 'menu__sep', role: 'separator' })); continue }
       if (item.header) { menu.append(h('div', { class: 'menu__header', text: item.header })); continue }
-      const btn = h('button', { type: 'button', class: ['menu__item', item.danger && 'is-danger'], role: 'menuitem', disabled: item.disabled },
-        item.icon ? icon(item.icon, { size: 18 }) : h('span', { class: 'menu__spacer' }),
+      const checked = typeof item.checked === 'boolean'
+      const mark = item.checked ? 'check' : item.icon
+      const btn = h('button', {
+        type: 'button', class: ['menu__item', item.danger && 'is-danger'], disabled: item.disabled, title: item.title,
+        role: checked ? 'menuitemradio' : 'menuitem', 'aria-checked': checked ? String(item.checked) : null
+      },
+        mark ? icon(mark, { size: 18 }) : h('span', { class: 'menu__spacer' }),
         h('span', { class: 'menu__label', text: item.label }),
         item.submenu ? icon('chevR', { size: 16, cls: 'menu__chev' }) : null
       )
       btn.addEventListener('click', async (e) => {
         e.stopPropagation()
+        if (item === back) {
+          show(page.parent, page.entry)
+          return
+        }
         if (item.submenu) {
-          const sub = await item.submenu()
-          build([{ label: t('player.common.back'), icon: 'chevL', submenu: async () => list }, 'sep', ...sub])
-          position()
+          const request = ++navigation
+          try {
+            const sub = await item.submenu()
+            if (openMenu === menu && request === navigation) show({ items: sub, parent: page, entry: item })
+          } catch (error) {
+            if (openMenu === menu && request === navigation) toastError(error)
+          }
           return
         }
         closeMenu()
         item.run?.()
       })
       menu.append(btn)
+      if (item === focusItem) focusButton = btn
     }
+    menu.scrollTop = 0
+    position()
+    const target = focusButton || menu.querySelector('.menu__item:not([disabled])')
+    target?.focus()
   }
-  build(items)
   document.body.append(menu)
   openMenu = menu
   function position() {
@@ -377,14 +399,13 @@ export function contextMenu(items, at) {
     menu.style.left = `${x}px`
     menu.style.top = `${y}px`
   }
-  position()
-  menu.querySelector('.menu__item:not([disabled])')?.focus()
+  show({ items })
 }
 
 document.addEventListener('click', (e) => { if (openMenu && !openMenu.contains(e.target)) closeMenu() })
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu() })
 window.addEventListener('resize', closeMenu)
-document.addEventListener('scroll', closeMenu, true)
+document.addEventListener('scroll', (e) => { if (e.target !== openMenu) closeMenu() }, true)
 
 // ---- misc --------------------------------------------------------------------
 

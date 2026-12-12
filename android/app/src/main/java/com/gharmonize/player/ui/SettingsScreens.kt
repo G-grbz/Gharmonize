@@ -231,7 +231,10 @@ fun SettingsScreen(state: AppState, theme: String, onTheme: (String) -> Unit, on
   var offlineWifi by remember { mutableStateOf(app.prefs.offlineWifiOnly) }
   var releaseAuto by remember { mutableStateOf<Boolean?>(null) }
   androidx.compose.runtime.LaunchedEffect(Unit) { releaseAuto = runCatching { app.api.releaseSettings().optBoolean("autoDownload") }.getOrNull() }
+  var cover by remember { mutableStateOf(app.prefs.coverStyle) }
   var progress by remember { mutableStateOf(app.prefs.progressStyle) }
+  val immersiveCover = cover == "immersive"
+  val shownProgress = effectiveProgressStyle(progress, immersiveCover)
   var coverVolume by remember { mutableStateOf(app.prefs.coverVolume) }
   var autoplay by remember { mutableStateOf(app.prefs.autoplay) }
   var picker by remember { mutableStateOf<String?>(null) }
@@ -298,10 +301,11 @@ fun SettingsScreen(state: AppState, theme: String, onTheme: (String) -> Unit, on
         }
         androidx.compose.material3.Switch(checked = offlineWifi, onCheckedChange = { offlineWifi = it; com.gharmonize.player.playback.Offline.setWifiOnly(it) })
       }
-      SettingItem(stringResource(R.string.equalizer), stringResource(if (com.gharmonize.player.playback.AudioEq.params.enabled) R.string.eq_on else R.string.eq_off)) { state.navigate(Route.Equalizer) }
-      SettingItem(stringResource(R.string.settings_progress), progressLabel(progress)) { picker = "progress" }
+      SettingItem(stringResource(R.string.equalizer), audioSummary(state).ifEmpty { stringResource(R.string.audio_settings_hint) }) { state.navigate(Route.Equalizer) }
+      SettingItem(stringResource(R.string.settings_cover), coverLabel(cover)) { picker = "cover" }
+      SettingItem(stringResource(R.string.settings_progress), progressLabel(shownProgress)) { picker = "progress" }
       // The volume arc only exists around the ring: other styles don't offer it.
-      if ((progress.takeIf { it in PROGRESS_STYLES } ?: "ring") == "ring") Row(Modifier.fillMaxWidth().clickable { coverVolume = !coverVolume; app.prefs.coverVolume = coverVolume }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+      if (shownProgress == "ring") Row(Modifier.fillMaxWidth().clickable { coverVolume = !coverVolume; app.prefs.coverVolume = coverVolume }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
           Text(stringResource(R.string.settings_cover_volume), style = MaterialTheme.typography.bodyLarge)
           Text(stringResource(R.string.settings_cover_volume_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -334,12 +338,12 @@ fun SettingsScreen(state: AppState, theme: String, onTheme: (String) -> Unit, on
   }
 
   picker?.let { which ->
-    val options = when (which) { "theme" -> listOf("system", "dark", "light"); "language" -> com.gharmonize.player.AppLocale.CHOICES; "progress" -> PROGRESS_STYLES; "crossfade" -> listOf("0", "2", "4", "6", "8", "12"); else -> QUALITIES }
-    val selected = when (which) { "wifi" -> wifi; "mobile" -> mobile; "offline" -> offlineQ; "crossfade" -> crossfade.toString(); "language" -> language; "progress" -> progress; else -> theme }
+    val options = when (which) { "theme" -> listOf("system", "dark", "light"); "language" -> com.gharmonize.player.AppLocale.CHOICES; "cover" -> listOf("classic", "immersive"); "progress" -> availableProgressStyles(immersiveCover); "crossfade" -> listOf("0", "2", "4", "6", "8", "12"); else -> QUALITIES }
+    val selected = when (which) { "wifi" -> wifi; "mobile" -> mobile; "offline" -> offlineQ; "crossfade" -> crossfade.toString(); "language" -> language; "cover" -> if (immersiveCover) "immersive" else "classic"; "progress" -> shownProgress; else -> theme }
     AlertDialog(
       onDismissRequest = { picker = null },
       confirmButton = { TextButton(onClick = { picker = null }) { Text(stringResource(R.string.close)) } },
-      title = { Text(stringResource(when (which) { "theme" -> R.string.settings_theme; "progress" -> R.string.settings_progress; "language" -> R.string.settings_language; "wifi" -> R.string.settings_quality_wifi; "offline" -> R.string.settings_offline_quality; "crossfade" -> R.string.settings_crossfade; else -> R.string.settings_quality_mobile })) },
+      title = { Text(stringResource(when (which) { "theme" -> R.string.settings_theme; "cover" -> R.string.settings_cover; "progress" -> R.string.settings_progress; "language" -> R.string.settings_language; "wifi" -> R.string.settings_quality_wifi; "offline" -> R.string.settings_offline_quality; "crossfade" -> R.string.settings_crossfade; else -> R.string.settings_quality_mobile })) },
       text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
           options.forEach { opt ->
@@ -349,6 +353,7 @@ fun SettingsScreen(state: AppState, theme: String, onTheme: (String) -> Unit, on
                 "mobile" -> { mobile = opt; app.prefs.qualityMobile = opt }
                 "offline" -> { offlineQ = opt; app.prefs.offlineQuality = opt }
                 "crossfade" -> { crossfade = opt.toInt(); app.prefs.crossfadeSeconds = crossfade }
+                "cover" -> { cover = opt; app.prefs.coverStyle = opt }
                 "progress" -> { progress = opt; app.prefs.progressStyle = opt }
                 // New language: texts and content (home, recommendations) follow.
                 "language" -> if (opt != language) { com.gharmonize.player.AppLocale.apply(app, opt); activity?.recreate() }
@@ -358,7 +363,7 @@ fun SettingsScreen(state: AppState, theme: String, onTheme: (String) -> Unit, on
             }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
               RadioButton(selected = opt == selected, onClick = null)
               Spacer(Modifier.width(8.dp))
-              Text(when (which) { "theme" -> themeLabel(opt); "language" -> languageLabel(opt); "progress" -> progressLabel(opt); "crossfade" -> if (opt == "0") stringResource(R.string.crossfade_off) else stringResource(R.string.crossfade_seconds, opt.toInt()); else -> qualityLabel(opt) })
+              Text(when (which) { "theme" -> themeLabel(opt); "language" -> languageLabel(opt); "cover" -> coverLabel(opt); "progress" -> progressLabel(opt); "crossfade" -> if (opt == "0") stringResource(R.string.crossfade_off) else stringResource(R.string.crossfade_seconds, opt.toInt()); else -> qualityLabel(opt) })
             }
           }
         }
@@ -447,6 +452,10 @@ private fun qualityLabel(q: String): String = stringResource(
     else -> R.string.quality_original
   },
 )
+
+@Composable
+private fun coverLabel(style: String): String =
+  stringResource(if (style == "immersive") R.string.cover_immersive else R.string.cover_classic)
 
 @Composable
 private fun progressLabel(style: String): String = stringResource(

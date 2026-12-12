@@ -1,0 +1,1013 @@
+7Hz Salnotes Zero	oratory1990
+Preamp: -2.5 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.4 dB Q 0.70
+Filter 2: ON PK Fc 7148 Hz Gain 2.5 dB Q 1.39
+Filter 3: ON PK Fc 186 Hz Gain -1.3 dB Q 1.35
+Filter 4: ON PK Fc 65 Hz Gain 1.7 dB Q 1.11
+Filter 5: ON PK Fc 1677 Hz Gain -1.1 dB Q 1.82
+Filter 6: ON HSC Fc 10000 Hz Gain -1.3 dB Q 0.70
+Filter 7: ON PK Fc 857 Hz Gain 0.9 dB Q 1.64
+Filter 8: ON PK Fc 9824 Hz Gain 0.9 dB Q 1.98
+Filter 9: ON PK Fc 3316 Hz Gain -0.6 dB Q 2.50
+Filter 10: ON PK Fc 1261 Hz Gain -0.7 dB Q 3.34
+
+7Hz Salnotes Zero	HypetheSonics on GRAS RA0045
+Preamp: -2.5 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.0 dB Q 0.70
+Filter 2: ON PK Fc 2721 Hz Gain -1.1 dB Q 0.63
+Filter 3: ON PK Fc 6195 Hz Gain 2.9 dB Q 1.60
+Filter 4: ON PK Fc 65 Hz Gain 1.9 dB Q 0.84
+Filter 5: ON PK Fc 175 Hz Gain -1.1 dB Q 1.52
+Filter 6: ON HSC Fc 10000 Hz Gain -3.5 dB Q 0.70
+Filter 7: ON PK Fc 720 Hz Gain 0.9 dB Q 1.85
+Filter 8: ON PK Fc 1344 Hz Gain -0.8 dB Q 1.89
+Filter 9: ON PK Fc 8657 Hz Gain 1.3 dB Q 2.31
+Filter 10: ON PK Fc 2152 Hz Gain 0.5 dB Q 3.29
+
+AKG K371	oratory1990
+Preamp: -5.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain -2.7 dB Q 0.70
+Filter 2: ON PK Fc 182 Hz Gain -2.3 dB Q 1.23
+Filter 3: ON PK Fc 4038 Hz Gain 5.0 dB Q 3.60
+Filter 4: ON PK Fc 67 Hz Gain 3.1 dB Q 1.41
+Filter 5: ON PK Fc 1066 Hz Gain -0.8 dB Q 2.57
+Filter 6: ON HSC Fc 10000 Hz Gain 2.4 dB Q 0.70
+Filter 7: ON PK Fc 5564 Hz Gain -1.6 dB Q 3.89
+Filter 8: ON PK Fc 4232 Hz Gain 0.9 dB Q 5.03
+Filter 9: ON PK Fc 524 Hz Gain 0.3 dB Q 1.66
+Filter 10: ON PK Fc 2048 Hz Gain 0.5 dB Q 4.67
+
+AKG K371	crinacle on GRAS 43AG-7
+Preamp: -5.2 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.8 dB Q 0.70
+Filter 2: ON PK Fc 152 Hz Gain -2.1 dB Q 0.87
+Filter 3: ON PK Fc 4195 Hz Gain 5.4 dB Q 1.85
+Filter 4: ON PK Fc 1048 Hz Gain -1.8 dB Q 1.23
+Filter 5: ON PK Fc 61 Hz Gain 3.5 dB Q 2.23
+Filter 6: ON HSC Fc 10000 Hz Gain 3.7 dB Q 0.70
+Filter 7: ON PK Fc 5202 Hz Gain -1.4 dB Q 6.00
+Filter 8: ON PK Fc 465 Hz Gain 0.7 dB Q 3.00
+Filter 9: ON PK Fc 39 Hz Gain 0.5 dB Q 3.96
+Filter 10: ON PK Fc 517 Hz Gain -0.3 dB Q 4.53
+
+AKG K702	oratory1990
+Preamp: -6.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain 7.1 dB Q 0.70
+Filter 2: ON PK Fc 119 Hz Gain -2.7 dB Q 0.23
+Filter 3: ON PK Fc 9459 Hz Gain 3.2 dB Q 3.19
+Filter 4: ON PK Fc 730 Hz Gain 3.2 dB Q 1.22
+Filter 5: ON PK Fc 2241 Hz Gain -3.5 dB Q 3.80
+Filter 6: ON HSC Fc 10000 Hz Gain -1.7 dB Q 0.70
+Filter 7: ON PK Fc 3721 Hz Gain 3.4 dB Q 2.02
+Filter 8: ON PK Fc 5483 Hz Gain -4.7 dB Q 4.79
+Filter 9: ON PK Fc 2633 Hz Gain -2.0 dB Q 5.29
+Filter 10: ON PK Fc 56 Hz Gain -0.6 dB Q 2.62
+
+AKG K702	crinacle on GRAS 43AG-7
+Preamp: -6.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.4 dB Q 0.70
+Filter 2: ON PK Fc 160 Hz Gain -1.8 dB Q 0.58
+Filter 3: ON PK Fc 9787 Hz Gain 3.5 dB Q 2.34
+Filter 4: ON PK Fc 2256 Hz Gain -4.6 dB Q 3.22
+Filter 5: ON PK Fc 729 Hz Gain 1.9 dB Q 1.31
+Filter 6: ON HSC Fc 10000 Hz Gain -1.9 dB Q 0.70
+Filter 7: ON PK Fc 4397 Hz Gain 1.3 dB Q 2.67
+Filter 8: ON PK Fc 6222 Hz Gain -1.3 dB Q 5.94
+Filter 9: ON PK Fc 58 Hz Gain 1.0 dB Q 3.78
+Filter 10: ON PK Fc 80 Hz Gain -0.6 dB Q 2.61
+
+Apple AirPods Max	oratory1990
+Preamp: -4.7 dB
+Filter 1: ON LSC Fc 105 Hz Gain -3.0 dB Q 0.70
+Filter 2: ON PK Fc 7273 Hz Gain 3.6 dB Q 2.41
+Filter 3: ON PK Fc 218 Hz Gain -2.9 dB Q 1.41
+Filter 4: ON PK Fc 1031 Hz Gain -3.2 dB Q 0.99
+Filter 5: ON PK Fc 3185 Hz Gain 3.1 dB Q 0.56
+Filter 6: ON HSC Fc 10000 Hz Gain -5.5 dB Q 0.70
+Filter 7: ON PK Fc 9508 Hz Gain 2.7 dB Q 2.20
+Filter 8: ON PK Fc 66 Hz Gain 0.6 dB Q 1.65
+Filter 9: ON PK Fc 4045 Hz Gain 2.1 dB Q 5.82
+Filter 10: ON PK Fc 4834 Hz Gain -1.8 dB Q 6.00
+
+Apple AirPods Max	crinacle on GRAS 43AG-7
+Preamp: -5.0 dB
+Filter 1: ON LSC Fc 105 Hz Gain 1.2 dB Q 0.70
+Filter 2: ON PK Fc 4633 Hz Gain 4.2 dB Q 0.59
+Filter 3: ON PK Fc 190 Hz Gain -2.7 dB Q 0.67
+Filter 4: ON PK Fc 973 Hz Gain -2.9 dB Q 1.47
+Filter 5: ON PK Fc 28 Hz Gain -7.4 dB Q 0.75
+Filter 6: ON HSC Fc 10000 Hz Gain -5.1 dB Q 0.70
+Filter 7: ON PK Fc 2973 Hz Gain -1.5 dB Q 3.34
+Filter 8: ON PK Fc 2039 Hz Gain 1.1 dB Q 3.25
+Filter 9: ON PK Fc 7594 Hz Gain 2.4 dB Q 5.82
+Filter 10: ON PK Fc 4104 Hz Gain 1.2 dB Q 5.23
+
+Apple AirPods Pro	crinacle on 711
+Preamp: -6.0 dB
+Filter 1: ON LSC Fc 105 Hz Gain 2.6 dB Q 0.70
+Filter 2: ON PK Fc 514 Hz Gain -4.4 dB Q 0.68
+Filter 3: ON PK Fc 8903 Hz Gain 6.0 dB Q 1.66
+Filter 4: ON PK Fc 183 Hz Gain 2.0 dB Q 0.77
+Filter 5: ON PK Fc 4613 Hz Gain 3.4 dB Q 2.46
+Filter 6: ON HSC Fc 10000 Hz Gain -0.5 dB Q 0.70
+Filter 7: ON PK Fc 1517 Hz Gain -1.0 dB Q 2.33
+Filter 8: ON PK Fc 929 Hz Gain 1.2 dB Q 2.75
+Filter 9: ON PK Fc 44 Hz Gain -0.5 dB Q 2.16
+Filter 10: ON PK Fc 618 Hz Gain -0.5 dB Q 2.86
+
+Apple AirPods Pro	Super Review
+Preamp: -3.2 dB
+Filter 1: ON LSC Fc 105 Hz Gain 2.2 dB Q 0.70
+Filter 2: ON PK Fc 283 Hz Gain -2.8 dB Q 0.47
+Filter 3: ON PK Fc 817 Hz Gain 3.9 dB Q 1.10
+Filter 4: ON PK Fc 4026 Hz Gain 3.8 dB Q 1.41
+Filter 5: ON PK Fc 2305 Hz Gain -4.0 dB Q 1.77
+Filter 6: ON HSC Fc 10000 Hz Gain -3.4 dB Q 0.70
+Filter 7: ON PK Fc 9142 Hz Gain 2.9 dB Q 1.73
+Filter 8: ON PK Fc 53 Hz Gain -0.7 dB Q 1.74
+Filter 9: ON PK Fc 6081 Hz Gain -1.9 dB Q 6.00
+Filter 10: ON PK Fc 167 Hz Gain 1.3 dB Q 6.00
+
+Apple Airpods Pro 2	HypetheSonics on GRAS RA0045
+Preamp: -3.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain -1.2 dB Q 0.70
+Filter 2: ON PK Fc 302 Hz Gain -1.7 dB Q 0.51
+Filter 3: ON PK Fc 2374 Hz Gain 3.1 dB Q 2.32
+Filter 4: ON PK Fc 75 Hz Gain 3.3 dB Q 1.05
+Filter 5: ON PK Fc 5218 Hz Gain 2.5 dB Q 2.96
+Filter 6: ON HSC Fc 10000 Hz Gain -0.2 dB Q 0.70
+Filter 7: ON PK Fc 6854 Hz Gain -0.6 dB Q 6.00
+Filter 8: ON PK Fc 428 Hz Gain -0.6 dB Q 4.23
+Filter 9: ON PK Fc 314 Hz Gain 0.4 dB Q 3.61
+Filter 10: ON PK Fc 978 Hz Gain 0.4 dB Q 4.91
+
+Apple Airpods Pro 2	Harpo
+Preamp: -5.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain 0.4 dB Q 0.70
+Filter 2: ON PK Fc 305 Hz Gain -3.4 dB Q 0.58
+Filter 3: ON PK Fc 4977 Hz Gain 5.1 dB Q 1.73
+Filter 4: ON PK Fc 1077 Hz Gain 2.6 dB Q 1.21
+Filter 5: ON PK Fc 75 Hz Gain 1.0 dB Q 2.04
+Filter 6: ON HSC Fc 10000 Hz Gain 2.1 dB Q 0.70
+Filter 7: ON PK Fc 8774 Hz Gain 1.1 dB Q 4.87
+Filter 8: ON PK Fc 3085 Hz Gain -0.9 dB Q 5.21
+Filter 9: ON PK Fc 6603 Hz Gain -1.3 dB Q 6.00
+Filter 10: ON PK Fc 40 Hz Gain -0.3 dB Q 2.18
+
+Audio-Technica ATH-M40x	oratory1990
+Preamp: -5.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain 17.6 dB Q 0.70
+Filter 2: ON PK Fc 48 Hz Gain -16.9 dB Q 0.29
+Filter 3: ON PK Fc 348 Hz Gain 6.0 dB Q 0.87
+Filter 4: ON PK Fc 5150 Hz Gain 3.3 dB Q 4.10
+Filter 5: ON PK Fc 2979 Hz Gain 1.8 dB Q 1.99
+Filter 6: ON HSC Fc 10000 Hz Gain -6.9 dB Q 0.70
+Filter 7: ON PK Fc 1378 Hz Gain -1.4 dB Q 2.13
+Filter 8: ON PK Fc 796 Hz Gain 0.6 dB Q 1.67
+Filter 9: ON PK Fc 6306 Hz Gain 1.6 dB Q 5.10
+Filter 10: ON PK Fc 2225 Hz Gain 0.8 dB Q 3.70
+
+Audio-Technica ATH-M40x	crinacle on GRAS 43AG-7
+Preamp: -6.4 dB
+Filter 1: ON LSC Fc 105 Hz Gain 7.7 dB Q 0.70
+Filter 2: ON PK Fc 199 Hz Gain -8.4 dB Q 0.83
+Filter 3: ON PK Fc 283 Hz Gain 7.3 dB Q 0.81
+Filter 4: ON PK Fc 57 Hz Gain -6.8 dB Q 0.88
+Filter 5: ON PK Fc 2838 Hz Gain 3.2 dB Q 3.91
+Filter 6: ON HSC Fc 10000 Hz Gain -6.1 dB Q 0.70
+Filter 7: ON PK Fc 5888 Hz Gain 1.7 dB Q 0.83
+Filter 8: ON PK Fc 1489 Hz Gain -2.1 dB Q 2.26
+Filter 9: ON PK Fc 4347 Hz Gain -2.6 dB Q 6.00
+Filter 10: ON PK Fc 900 Hz Gain 0.7 dB Q 1.85
+
+Audio-Technica ATH-M50x	oratory1990
+Preamp: -3.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain 0.6 dB Q 0.70
+Filter 2: ON PK Fc 156 Hz Gain -5.2 dB Q 0.73
+Filter 3: ON PK Fc 326 Hz Gain 5.3 dB Q 1.59
+Filter 4: ON PK Fc 7077 Hz Gain 2.8 dB Q 2.22
+Filter 5: ON PK Fc 3483 Hz Gain 2.1 dB Q 5.82
+Filter 6: ON HSC Fc 10000 Hz Gain -4.1 dB Q 0.70
+Filter 7: ON PK Fc 45 Hz Gain -1.1 dB Q 1.90
+Filter 8: ON PK Fc 66 Hz Gain 1.4 dB Q 3.59
+Filter 9: ON PK Fc 787 Hz Gain -0.5 dB Q 1.79
+Filter 10: ON PK Fc 1640 Hz Gain 0.9 dB Q 3.41
+
+Audio-Technica ATH-M50x	crinacle on GRAS 43AG-7
+Preamp: -4.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 7.2 dB Q 0.70
+Filter 2: ON PK Fc 71 Hz Gain -5.7 dB Q 0.30
+Filter 3: ON PK Fc 304 Hz Gain 4.7 dB Q 1.65
+Filter 4: ON PK Fc 682 Hz Gain -1.9 dB Q 2.50
+Filter 5: ON PK Fc 7949 Hz Gain 1.9 dB Q 1.29
+Filter 6: ON HSC Fc 10000 Hz Gain -3.7 dB Q 0.70
+Filter 7: ON PK Fc 3345 Hz Gain 3.0 dB Q 5.17
+Filter 8: ON PK Fc 4216 Hz Gain -2.8 dB Q 5.95
+Filter 9: ON PK Fc 39 Hz Gain -0.7 dB Q 3.57
+Filter 10: ON PK Fc 1577 Hz Gain 0.8 dB Q 3.55
+
+Beyerdynamic DT 770 Pro (80 Ohm)	crinacle on GRAS 43AG-7
+Preamp: -4.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain 8.0 dB Q 0.70
+Filter 2: ON PK Fc 5956 Hz Gain -4.6 dB Q 0.99
+Filter 3: ON PK Fc 205 Hz Gain 6.9 dB Q 2.16
+Filter 4: ON PK Fc 3603 Hz Gain 5.7 dB Q 3.04
+Filter 5: ON PK Fc 49 Hz Gain -11.2 dB Q 0.44
+Filter 6: ON HSC Fc 10000 Hz Gain -3.8 dB Q 0.70
+Filter 7: ON PK Fc 2351 Hz Gain -1.2 dB Q 3.67
+Filter 8: ON PK Fc 940 Hz Gain -1.1 dB Q 4.08
+Filter 9: ON PK Fc 3439 Hz Gain 1.2 dB Q 5.99
+Filter 10: ON PK Fc 62 Hz Gain -0.5 dB Q 3.78
+
+Beyerdynamic DT 770 Pro (80 Ohm)	Kuulokenurkka
+Preamp: -3.9 dB
+Filter 1: ON LSC Fc 105 Hz Gain 3.0 dB Q 0.70
+Filter 2: ON PK Fc 194 Hz Gain 4.1 dB Q 3.24
+Filter 3: ON PK Fc 48 Hz Gain -4.3 dB Q 0.89
+Filter 4: ON PK Fc 85 Hz Gain 4.2 dB Q 4.49
+Filter 5: ON PK Fc 127 Hz Gain -2.3 dB Q 2.11
+Filter 6: ON HSC Fc 10000 Hz Gain -3.0 dB Q 0.70
+Filter 7: ON PK Fc 6392 Hz Gain -3.5 dB Q 5.18
+Filter 8: ON PK Fc 3600 Hz Gain 3.5 dB Q 5.51
+Filter 9: ON PK Fc 4692 Hz Gain -2.4 dB Q 3.82
+Filter 10: ON PK Fc 1004 Hz Gain -1.4 dB Q 3.61
+
+Beyerdynamic DT 990 Pro	oratory1990
+Preamp: -6.7 dB
+Filter 1: ON LSC Fc 105 Hz Gain 10.1 dB Q 0.70
+Filter 2: ON PK Fc 541 Hz Gain 3.1 dB Q 0.52
+Filter 3: ON PK Fc 64 Hz Gain -7.4 dB Q 0.38
+Filter 4: ON PK Fc 7731 Hz Gain -4.6 dB Q 1.06
+Filter 5: ON PK Fc 640 Hz Gain 0.6 dB Q 2.47
+Filter 6: ON HSC Fc 10000 Hz Gain -9.8 dB Q 0.70
+Filter 7: ON PK Fc 7136 Hz Gain 3.1 dB Q 2.08
+Filter 8: ON PK Fc 5897 Hz Gain -4.8 dB Q 5.30
+Filter 9: ON PK Fc 4193 Hz Gain 1.1 dB Q 1.51
+Filter 10: ON PK Fc 9436 Hz Gain 2.7 dB Q 3.53
+
+Beyerdynamic DT 990 Pro	Auriculares Argentina
+Preamp: -6.7 dB
+Filter 1: ON LSC Fc 105 Hz Gain 8.8 dB Q 0.70
+Filter 2: ON PK Fc 75 Hz Gain -5.6 dB Q 0.38
+Filter 3: ON PK Fc 571 Hz Gain 2.5 dB Q 0.45
+Filter 4: ON PK Fc 4585 Hz Gain 3.8 dB Q 5.05
+Filter 5: ON PK Fc 3492 Hz Gain -2.6 dB Q 3.22
+Filter 6: ON HSC Fc 10000 Hz Gain -16.2 dB Q 0.70
+Filter 7: ON PK Fc 1712 Hz Gain 1.1 dB Q 2.68
+Filter 8: ON PK Fc 1051 Hz Gain -0.8 dB Q 2.80
+Filter 9: ON PK Fc 5164 Hz Gain 2.8 dB Q 5.67
+Filter 10: ON PK Fc 6214 Hz Gain -1.2 dB Q 6.00
+
+Bose QuietComfort 35 II	crinacle on GRAS 43AG-7
+Preamp: -4.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 2.4 dB Q 0.70
+Filter 2: ON PK Fc 99 Hz Gain -3.4 dB Q 0.26
+Filter 3: ON PK Fc 1332 Hz Gain 3.2 dB Q 0.62
+Filter 4: ON PK Fc 2633 Hz Gain -4.5 dB Q 3.08
+Filter 5: ON PK Fc 5938 Hz Gain -5.2 dB Q 6.00
+Filter 6: ON HSC Fc 10000 Hz Gain 1.4 dB Q 0.70
+Filter 7: ON PK Fc 9646 Hz Gain 3.7 dB Q 0.99
+Filter 8: ON PK Fc 4334 Hz Gain -2.3 dB Q 3.66
+Filter 9: ON PK Fc 7076 Hz Gain 2.6 dB Q 5.94
+Filter 10: ON PK Fc 6213 Hz Gain -3.9 dB Q 6.00
+
+Bose QuietComfort 35 II	Rtings on HMS II.3
+Preamp: -1.9 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.9 dB Q 0.70
+Filter 2: ON PK Fc 1703 Hz Gain 2.4 dB Q 0.33
+Filter 3: ON PK Fc 2267 Hz Gain -4.6 dB Q 1.92
+Filter 4: ON PK Fc 188 Hz Gain -1.7 dB Q 1.06
+Filter 5: ON PK Fc 6301 Hz Gain -6.4 dB Q 6.00
+Filter 6: ON HSC Fc 10000 Hz Gain -1.8 dB Q 0.70
+Filter 7: ON PK Fc 3933 Hz Gain -2.0 dB Q 6.00
+Filter 8: ON PK Fc 5005 Hz Gain 1.6 dB Q 5.99
+Filter 9: ON PK Fc 1403 Hz Gain 0.5 dB Q 3.32
+Filter 10: ON PK Fc 8307 Hz Gain 1.3 dB Q 5.99
+
+Bose QuietComfort 45	oratory1990
+Preamp: -2.2 dB
+Filter 1: ON LSC Fc 105 Hz Gain -1.4 dB Q 0.70
+Filter 2: ON PK Fc 161 Hz Gain -2.2 dB Q 1.15
+Filter 3: ON PK Fc 5490 Hz Gain -7.7 dB Q 2.06
+Filter 4: ON PK Fc 4242 Hz Gain 3.5 dB Q 0.24
+Filter 5: ON PK Fc 2328 Hz Gain -5.2 dB Q 2.15
+Filter 6: ON HSC Fc 10000 Hz Gain -7.0 dB Q 0.70
+Filter 7: ON PK Fc 8352 Hz Gain 2.9 dB Q 1.93
+Filter 8: ON PK Fc 390 Hz Gain 0.5 dB Q 2.32
+Filter 9: ON PK Fc 6508 Hz Gain -1.0 dB Q 5.04
+Filter 10: ON PK Fc 70 Hz Gain -0.1 dB Q 1.97
+
+Bose QuietComfort 45	Rtings on Bruel & Kjaer 5128
+Preamp: -2.8 dB
+Filter 1: ON LSC Fc 105 Hz Gain 1.0 dB Q 0.70
+Filter 2: ON PK Fc 1186 Hz Gain 2.2 dB Q 2.39
+Filter 3: ON PK Fc 156 Hz Gain -3.6 dB Q 0.68
+Filter 4: ON PK Fc 464 Hz Gain 2.5 dB Q 0.74
+Filter 5: ON PK Fc 1547 Hz Gain -1.4 dB Q 1.79
+Filter 6: ON HSC Fc 10000 Hz Gain 0.5 dB Q 0.70
+Filter 7: ON PK Fc 4972 Hz Gain -4.6 dB Q 6.00
+Filter 8: ON PK Fc 3557 Hz Gain -4.8 dB Q 4.33
+Filter 9: ON PK Fc 7840 Hz Gain 2.9 dB Q 4.05
+Filter 10: ON PK Fc 2387 Hz Gain 2.7 dB Q 5.55
+
+Focal Clear	oratory1990
+Preamp: -5.8 dB
+Filter 1: ON LSC Fc 105 Hz Gain 7.3 dB Q 0.70
+Filter 2: ON PK Fc 8789 Hz Gain 4.5 dB Q 1.48
+Filter 3: ON PK Fc 1236 Hz Gain -3.8 dB Q 2.26
+Filter 4: ON PK Fc 73 Hz Gain -3.6 dB Q 0.36
+Filter 5: ON PK Fc 4557 Hz Gain 3.8 dB Q 4.14
+Filter 6: ON HSC Fc 10000 Hz Gain -1.6 dB Q 0.70
+Filter 7: ON PK Fc 2219 Hz Gain 2.0 dB Q 3.33
+Filter 8: ON PK Fc 3136 Hz Gain -1.1 dB Q 3.33
+Filter 9: ON PK Fc 1563 Hz Gain -0.9 dB Q 4.71
+Filter 10: ON PK Fc 5934 Hz Gain -0.8 dB Q 6.00
+
+Focal Clear	crinacle on GRAS 43AG-7
+Preamp: -6.4 dB
+Filter 1: ON LSC Fc 105 Hz Gain 8.2 dB Q 0.70
+Filter 2: ON PK Fc 9201 Hz Gain 5.0 dB Q 1.17
+Filter 3: ON PK Fc 72 Hz Gain -4.5 dB Q 0.38
+Filter 4: ON PK Fc 1252 Hz Gain -3.8 dB Q 2.31
+Filter 5: ON PK Fc 4571 Hz Gain 3.8 dB Q 3.70
+Filter 6: ON HSC Fc 10000 Hz Gain -1.1 dB Q 0.70
+Filter 7: ON PK Fc 2088 Hz Gain 1.9 dB Q 3.54
+Filter 8: ON PK Fc 1603 Hz Gain -1.1 dB Q 4.27
+Filter 9: ON PK Fc 6094 Hz Gain -2.9 dB Q 6.00
+Filter 10: ON PK Fc 6681 Hz Gain 2.7 dB Q 5.95
+
+HIFIMAN Edition XS	oratory1990
+Preamp: -4.8 dB
+Filter 1: ON LSC Fc 105 Hz Gain 5.8 dB Q 0.70
+Filter 2: ON PK Fc 87 Hz Gain -2.8 dB Q 0.33
+Filter 3: ON PK Fc 1896 Hz Gain 4.0 dB Q 1.92
+Filter 4: ON PK Fc 2896 Hz Gain -3.7 dB Q 3.11
+Filter 5: ON PK Fc 1420 Hz Gain 1.3 dB Q 3.89
+Filter 6: ON HSC Fc 10000 Hz Gain -5.8 dB Q 0.70
+Filter 7: ON PK Fc 5585 Hz Gain 1.7 dB Q 6.00
+Filter 8: ON PK Fc 70 Hz Gain -0.4 dB Q 2.12
+Filter 9: ON PK Fc 111 Hz Gain 0.4 dB Q 1.64
+Filter 10: ON PK Fc 927 Hz Gain -0.9 dB Q 6.00
+
+HIFIMAN Edition XS	Kuulokenurkka
+Preamp: -4.5 dB
+Filter 1: ON LSC Fc 105 Hz Gain 5.3 dB Q 0.70
+Filter 2: ON PK Fc 115 Hz Gain -2.3 dB Q 0.27
+Filter 3: ON PK Fc 1599 Hz Gain 4.5 dB Q 2.16
+Filter 4: ON PK Fc 2918 Hz Gain -4.2 dB Q 3.35
+Filter 5: ON PK Fc 2084 Hz Gain 2.3 dB Q 3.86
+Filter 6: ON HSC Fc 10000 Hz Gain -3.1 dB Q 0.70
+Filter 7: ON PK Fc 943 Hz Gain -0.9 dB Q 4.38
+Filter 8: ON PK Fc 6375 Hz Gain -2.2 dB Q 6.00
+Filter 9: ON PK Fc 5621 Hz Gain 2.1 dB Q 5.99
+Filter 10: ON PK Fc 72 Hz Gain -0.6 dB Q 4.15
+
+HIFIMAN Sundara	crinacle on GRAS 43AG-7
+Preamp: -6.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70
+Filter 2: ON PK Fc 127 Hz Gain -2.0 dB Q 0.29
+Filter 3: ON PK Fc 2009 Hz Gain 6.5 dB Q 2.96
+Filter 4: ON PK Fc 4085 Hz Gain -4.4 dB Q 1.19
+Filter 5: ON PK Fc 7580 Hz Gain 2.3 dB Q 0.66
+Filter 6: ON HSC Fc 10000 Hz Gain -1.6 dB Q 0.70
+Filter 7: ON PK Fc 63 Hz Gain -1.2 dB Q 2.40
+Filter 8: ON PK Fc 38 Hz Gain 0.9 dB Q 2.27
+Filter 9: ON PK Fc 789 Hz Gain -1.6 dB Q 4.10
+Filter 10: ON PK Fc 5821 Hz Gain 1.9 dB Q 6.00
+
+HIFIMAN Sundara	Super Review
+Preamp: -5.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.2 dB Q 0.70
+Filter 2: ON PK Fc 84 Hz Gain -2.0 dB Q 0.29
+Filter 3: ON PK Fc 1958 Hz Gain 3.2 dB Q 5.01
+Filter 4: ON PK Fc 5726 Hz Gain 3.7 dB Q 4.96
+Filter 5: ON PK Fc 1134 Hz Gain -1.6 dB Q 3.42
+Filter 6: ON HSC Fc 10000 Hz Gain -4.5 dB Q 0.70
+Filter 7: ON PK Fc 2813 Hz Gain -1.5 dB Q 4.94
+Filter 8: ON PK Fc 303 Hz Gain -0.8 dB Q 1.32
+Filter 9: ON PK Fc 451 Hz Gain 2.0 dB Q 4.94
+Filter 10: ON PK Fc 137 Hz Gain 0.5 dB Q 1.77
+
+Koss KSC75	oratory1990
+Preamp: -6.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.2 dB Q 0.70
+Filter 2: ON PK Fc 610 Hz Gain 2.2 dB Q 0.63
+Filter 3: ON PK Fc 2358 Hz Gain -3.4 dB Q 1.92
+Filter 4: ON PK Fc 169 Hz Gain -2.3 dB Q 0.77
+Filter 5: ON PK Fc 74 Hz Gain 2.0 dB Q 2.94
+Filter 6: ON HSC Fc 10000 Hz Gain -3.0 dB Q 0.70
+Filter 7: ON PK Fc 4033 Hz Gain 3.3 dB Q 5.88
+Filter 8: ON PK Fc 5191 Hz Gain -3.4 dB Q 5.53
+Filter 9: ON PK Fc 7220 Hz Gain -1.5 dB Q 2.25
+Filter 10: ON PK Fc 4517 Hz Gain 0.7 dB Q 4.34
+
+Koss KSC75	crinacle on GRAS 43AG-7
+Preamp: -6.4 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.3 dB Q 0.70
+Filter 2: ON PK Fc 161 Hz Gain -3.8 dB Q 0.81
+Filter 3: ON PK Fc 664 Hz Gain 2.2 dB Q 0.50
+Filter 4: ON PK Fc 2510 Hz Gain -2.3 dB Q 2.11
+Filter 5: ON PK Fc 76 Hz Gain 2.6 dB Q 2.78
+Filter 6: ON HSC Fc 10000 Hz Gain -2.3 dB Q 0.70
+Filter 7: ON PK Fc 5710 Hz Gain 2.2 dB Q 6.00
+Filter 8: ON PK Fc 4859 Hz Gain -2.1 dB Q 6.00
+Filter 9: ON PK Fc 51 Hz Gain 0.2 dB Q 2.77
+Filter 10: ON PK Fc 7119 Hz Gain 0.4 dB Q 6.00
+
+Koss Porta Pro	oratory1990
+Preamp: -7.9 dB
+Filter 1: ON LSC Fc 105 Hz Gain 9.2 dB Q 0.70
+Filter 2: ON PK Fc 83 Hz Gain -8.7 dB Q 0.47
+Filter 3: ON PK Fc 3336 Hz Gain 4.3 dB Q 4.55
+Filter 4: ON PK Fc 8898 Hz Gain 5.8 dB Q 2.75
+Filter 5: ON PK Fc 6711 Hz Gain 4.5 dB Q 4.32
+Filter 6: ON HSC Fc 10000 Hz Gain 4.5 dB Q 0.70
+Filter 7: ON PK Fc 4725 Hz Gain -3.8 dB Q 6.00
+Filter 8: ON PK Fc 1892 Hz Gain -1.6 dB Q 2.53
+Filter 9: ON PK Fc 658 Hz Gain 0.6 dB Q 1.45
+Filter 10: ON PK Fc 2756 Hz Gain 1.5 dB Q 4.62
+
+Koss Porta Pro	crinacle on GRAS 43AG-7
+Preamp: -7.4 dB
+Filter 1: ON LSC Fc 105 Hz Gain 12.2 dB Q 0.70
+Filter 2: ON PK Fc 71 Hz Gain -11.1 dB Q 0.36
+Filter 3: ON PK Fc 5003 Hz Gain 11.0 dB Q 0.50
+Filter 4: ON PK Fc 1898 Hz Gain -6.8 dB Q 0.99
+Filter 5: ON PK Fc 5168 Hz Gain -12.0 dB Q 3.12
+Filter 6: ON HSC Fc 10000 Hz Gain 4.3 dB Q 0.70
+Filter 7: ON PK Fc 8490 Hz Gain -1.7 dB Q 2.51
+Filter 8: ON PK Fc 31 Hz Gain 0.8 dB Q 3.80
+Filter 9: ON PK Fc 60 Hz Gain -0.4 dB Q 1.63
+Filter 10: ON PK Fc 109 Hz Gain 0.5 dB Q 2.30
+
+KZ ZS10 Pro	crinacle on 711
+Preamp: -5.0 dB
+Filter 1: ON LSC Fc 105 Hz Gain 1.1 dB Q 0.70
+Filter 2: ON PK Fc 164 Hz Gain -3.7 dB Q 0.62
+Filter 3: ON PK Fc 772 Hz Gain 3.3 dB Q 1.02
+Filter 4: ON PK Fc 2169 Hz Gain -4.3 dB Q 2.52
+Filter 5: ON PK Fc 3267 Hz Gain 3.7 dB Q 2.93
+Filter 6: ON HSC Fc 10000 Hz Gain 0.9 dB Q 0.70
+Filter 7: ON PK Fc 6415 Hz Gain 4.7 dB Q 3.96
+Filter 8: ON PK Fc 4521 Hz Gain -3.6 dB Q 6.00
+Filter 9: ON PK Fc 8356 Hz Gain 1.6 dB Q 4.13
+Filter 10: ON PK Fc 4784 Hz Gain 0.6 dB Q 5.93
+
+KZ ZS10 Pro	Super Review
+Preamp: -5.0 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.3 dB Q 0.70
+Filter 2: ON PK Fc 165 Hz Gain -4.3 dB Q 0.68
+Filter 3: ON PK Fc 791 Hz Gain 3.3 dB Q 0.92
+Filter 4: ON PK Fc 3098 Hz Gain 5.1 dB Q 2.63
+Filter 5: ON PK Fc 2040 Hz Gain -3.5 dB Q 2.79
+Filter 6: ON HSC Fc 10000 Hz Gain 0.3 dB Q 0.70
+Filter 7: ON PK Fc 6178 Hz Gain 3.5 dB Q 5.39
+Filter 8: ON PK Fc 4466 Hz Gain -3.2 dB Q 6.00
+Filter 9: ON PK Fc 3639 Hz Gain 1.0 dB Q 6.00
+Filter 10: ON PK Fc 5745 Hz Gain 1.2 dB Q 5.97
+
+KZ ZSN Pro X	oratory1990
+Preamp: -3.8 dB
+Filter 1: ON LSC Fc 105 Hz Gain 0.8 dB Q 0.70
+Filter 2: ON PK Fc 928 Hz Gain 5.3 dB Q 0.66
+Filter 3: ON PK Fc 166 Hz Gain -3.4 dB Q 0.67
+Filter 4: ON PK Fc 2193 Hz Gain -4.4 dB Q 0.61
+Filter 5: ON PK Fc 3392 Hz Gain 6.1 dB Q 2.82
+Filter 6: ON HSC Fc 10000 Hz Gain -4.4 dB Q 0.70
+Filter 7: ON PK Fc 6459 Hz Gain 3.5 dB Q 5.25
+Filter 8: ON PK Fc 4968 Hz Gain -3.5 dB Q 5.59
+Filter 9: ON PK Fc 4039 Hz Gain 1.3 dB Q 6.00
+Filter 10: ON PK Fc 5964 Hz Gain 0.9 dB Q 5.91
+
+KZ ZSN Pro X	crinacle on 711
+Preamp: -3.9 dB
+Filter 1: ON LSC Fc 105 Hz Gain 0.5 dB Q 0.70
+Filter 2: ON PK Fc 159 Hz Gain -3.5 dB Q 0.70
+Filter 3: ON PK Fc 828 Hz Gain 4.2 dB Q 0.92
+Filter 4: ON PK Fc 2251 Hz Gain -2.9 dB Q 1.09
+Filter 5: ON PK Fc 3425 Hz Gain 5.0 dB Q 3.70
+Filter 6: ON HSC Fc 10000 Hz Gain -5.2 dB Q 0.70
+Filter 7: ON PK Fc 9134 Hz Gain 3.4 dB Q 3.15
+Filter 8: ON PK Fc 5036 Hz Gain -4.1 dB Q 5.22
+Filter 9: ON PK Fc 6582 Hz Gain 3.3 dB Q 5.82
+Filter 10: ON PK Fc 4059 Hz Gain 1.7 dB Q 6.00
+
+Moondrop Aria	oratory1990
+Preamp: -3.4 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.2 dB Q 0.70
+Filter 2: ON PK Fc 164 Hz Gain -2.6 dB Q 0.92
+Filter 3: ON PK Fc 6460 Hz Gain 3.5 dB Q 2.43
+Filter 4: ON PK Fc 659 Hz Gain 1.4 dB Q 1.59
+Filter 5: ON PK Fc 3108 Hz Gain 0.5 dB Q 1.51
+Filter 6: ON HSC Fc 10000 Hz Gain -5.3 dB Q 0.70
+Filter 7: ON PK Fc 8665 Hz Gain 2.1 dB Q 2.79
+Filter 8: ON PK Fc 1408 Hz Gain -0.5 dB Q 2.30
+Filter 9: ON PK Fc 54 Hz Gain 0.9 dB Q 5.32
+Filter 10: ON PK Fc 31 Hz Gain -0.4 dB Q 2.21
+
+Moondrop Aria	Super Review
+Preamp: -3.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain -1.1 dB Q 0.70
+Filter 2: ON PK Fc 172 Hz Gain -3.1 dB Q 0.90
+Filter 3: ON PK Fc 6923 Hz Gain 3.8 dB Q 1.25
+Filter 4: ON PK Fc 3060 Hz Gain 2.0 dB Q 2.52
+Filter 5: ON PK Fc 62 Hz Gain 0.5 dB Q 1.54
+Filter 6: ON HSC Fc 10000 Hz Gain -4.3 dB Q 0.70
+Filter 7: ON PK Fc 771 Hz Gain 1.2 dB Q 1.86
+Filter 8: ON PK Fc 1468 Hz Gain -1.0 dB Q 2.04
+Filter 9: ON PK Fc 8711 Hz Gain 2.2 dB Q 4.05
+Filter 10: ON PK Fc 313 Hz Gain -0.3 dB Q 1.98
+
+Moondrop Blessing 2	oratory1990
+Preamp: -3.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 3.3 dB Q 0.70
+Filter 2: ON PK Fc 1788 Hz Gain -3.0 dB Q 0.66
+Filter 3: ON PK Fc 820 Hz Gain 2.2 dB Q 1.20
+Filter 4: ON PK Fc 183 Hz Gain -1.4 dB Q 0.98
+Filter 5: ON PK Fc 4409 Hz Gain 2.4 dB Q 0.47
+Filter 6: ON HSC Fc 10000 Hz Gain -4.5 dB Q 0.70
+Filter 7: ON PK Fc 4129 Hz Gain 0.9 dB Q 3.28
+Filter 8: ON PK Fc 2785 Hz Gain -0.8 dB Q 3.98
+Filter 9: ON PK Fc 1939 Hz Gain 0.5 dB Q 3.63
+Filter 10: ON PK Fc 1358 Hz Gain -0.4 dB Q 4.13
+
+Moondrop Blessing 2	HypetheSonics on GRAS RA0045
+Preamp: -3.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain 2.9 dB Q 0.70
+Filter 2: ON PK Fc 64 Hz Gain 1.1 dB Q 1.01
+Filter 3: ON PK Fc 191 Hz Gain -1.0 dB Q 0.96
+Filter 4: ON PK Fc 671 Hz Gain 0.8 dB Q 1.34
+Filter 5: ON PK Fc 2211 Hz Gain 1.3 dB Q 2.39
+Filter 6: ON HSC Fc 10000 Hz Gain -4.4 dB Q 0.70
+Filter 7: ON PK Fc 5807 Hz Gain -1.8 dB Q 6.00
+Filter 8: ON PK Fc 4270 Hz Gain 1.0 dB Q 3.58
+Filter 9: ON PK Fc 7289 Hz Gain -1.4 dB Q 6.00
+Filter 10: ON PK Fc 1295 Hz Gain -0.3 dB Q 2.97
+
+Moondrop Chu	oratory1990
+Preamp: -2.2 dB
+Filter 1: ON LSC Fc 105 Hz Gain 0.8 dB Q 0.70
+Filter 2: ON PK Fc 8728 Hz Gain 2.3 dB Q 2.40
+Filter 3: ON PK Fc 660 Hz Gain 1.2 dB Q 1.92
+Filter 4: ON PK Fc 165 Hz Gain -1.2 dB Q 1.08
+Filter 5: ON PK Fc 69 Hz Gain 1.7 dB Q 1.26
+Filter 6: ON HSC Fc 10000 Hz Gain -2.5 dB Q 0.70
+Filter 7: ON PK Fc 1470 Hz Gain -1.1 dB Q 1.68
+Filter 8: ON PK Fc 942 Hz Gain 0.7 dB Q 2.78
+Filter 9: ON PK Fc 4153 Hz Gain 0.6 dB Q 3.72
+Filter 10: ON PK Fc 2772 Hz Gain -0.5 dB Q 3.46
+
+Moondrop Chu	HypetheSonics on GRAS RA0045
+Preamp: -2.2 dB
+Filter 1: ON LSC Fc 105 Hz Gain 0.8 dB Q 0.70
+Filter 2: ON PK Fc 66 Hz Gain 1.6 dB Q 1.03
+Filter 3: ON PK Fc 1446 Hz Gain -1.3 dB Q 1.18
+Filter 4: ON PK Fc 713 Hz Gain 1.3 dB Q 1.04
+Filter 5: ON PK Fc 180 Hz Gain -0.8 dB Q 1.30
+Filter 6: ON HSC Fc 10000 Hz Gain -6.0 dB Q 0.70
+Filter 7: ON PK Fc 9434 Hz Gain 2.0 dB Q 0.97
+Filter 8: ON PK Fc 5119 Hz Gain -1.4 dB Q 3.91
+Filter 9: ON PK Fc 6608 Hz Gain 1.4 dB Q 3.07
+Filter 10: ON PK Fc 2559 Hz Gain -0.2 dB Q 2.87
+
+Samsung Galaxy Buds Pro	oratory1990
+Preamp: -2.9 dB
+Filter 1: ON LSC Fc 105 Hz Gain 0.4 dB Q 0.70
+Filter 2: ON PK Fc 1366 Hz Gain 2.8 dB Q 0.97
+Filter 3: ON PK Fc 171 Hz Gain -2.9 dB Q 0.65
+Filter 4: ON PK Fc 783 Hz Gain 1.1 dB Q 2.15
+Filter 5: ON PK Fc 3330 Hz Gain 0.8 dB Q 3.58
+Filter 6: ON HSC Fc 10000 Hz Gain -5.5 dB Q 0.70
+Filter 7: ON PK Fc 10000 Hz Gain -0.1 dB Q 4.71
+Filter 8: ON PK Fc 8082 Hz Gain -0.6 dB Q 3.41
+Filter 9: ON PK Fc 5048 Hz Gain -0.5 dB Q 5.12
+Filter 10: ON PK Fc 38 Hz Gain -0.1 dB Q 2.07
+
+Samsung Galaxy Buds Pro	HypetheSonics on GRAS RA0045
+Preamp: -2.7 dB
+Filter 1: ON LSC Fc 105 Hz Gain -2.1 dB Q 0.70
+Filter 2: ON PK Fc 208 Hz Gain -3.3 dB Q 1.08
+Filter 3: ON PK Fc 968 Hz Gain 2.8 dB Q 1.15
+Filter 4: ON PK Fc 71 Hz Gain 2.7 dB Q 0.84
+Filter 5: ON PK Fc 246 Hz Gain -0.5 dB Q 1.21
+Filter 6: ON HSC Fc 10000 Hz Gain -6.8 dB Q 0.70
+Filter 7: ON PK Fc 8801 Hz Gain 2.5 dB Q 1.67
+Filter 8: ON PK Fc 2235 Hz Gain -1.4 dB Q 3.08
+Filter 9: ON PK Fc 3137 Hz Gain 0.8 dB Q 3.52
+Filter 10: ON PK Fc 1458 Hz Gain 0.6 dB Q 3.69
+
+Samsung Galaxy Buds2	oratory1990
+Preamp: -4.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain 1.7 dB Q 0.70
+Filter 2: ON PK Fc 4739 Hz Gain 4.8 dB Q 1.27
+Filter 3: ON PK Fc 88 Hz Gain -1.9 dB Q 0.26
+Filter 4: ON PK Fc 6935 Hz Gain -3.8 dB Q 4.18
+Filter 5: ON PK Fc 827 Hz Gain 0.9 dB Q 2.57
+Filter 6: ON HSC Fc 10000 Hz Gain 3.1 dB Q 0.70
+Filter 7: ON PK Fc 1484 Hz Gain -1.0 dB Q 2.64
+Filter 8: ON PK Fc 7930 Hz Gain -1.3 dB Q 5.82
+Filter 9: ON PK Fc 1026 Hz Gain 0.5 dB Q 4.03
+Filter 10: ON PK Fc 41 Hz Gain -0.2 dB Q 1.94
+
+Samsung Galaxy Buds2	crinacle on 711
+Preamp: -4.7 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.6 dB Q 0.70
+Filter 2: ON PK Fc 4419 Hz Gain 4.6 dB Q 1.67
+Filter 3: ON PK Fc 157 Hz Gain -1.3 dB Q 0.32
+Filter 4: ON PK Fc 939 Hz Gain 1.7 dB Q 2.16
+Filter 5: ON PK Fc 1488 Hz Gain -1.3 dB Q 2.45
+Filter 6: ON HSC Fc 10000 Hz Gain 0.7 dB Q 0.70
+Filter 7: ON PK Fc 6919 Hz Gain -1.7 dB Q 5.19
+Filter 8: ON PK Fc 5500 Hz Gain 0.9 dB Q 6.00
+Filter 9: ON PK Fc 39 Hz Gain -0.3 dB Q 2.02
+Filter 10: ON PK Fc 65 Hz Gain 0.3 dB Q 2.34
+
+Samsung Galaxy Buds2 Pro	oratory1990
+Preamp: -2.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain -2.3 dB Q 0.70
+Filter 2: ON PK Fc 7526 Hz Gain 2.2 dB Q 2.78
+Filter 3: ON PK Fc 266 Hz Gain -0.8 dB Q 1.35
+Filter 4: ON PK Fc 3426 Hz Gain -2.3 dB Q 3.70
+Filter 5: ON PK Fc 64 Hz Gain 2.2 dB Q 1.18
+Filter 6: ON HSC Fc 10000 Hz Gain -3.8 dB Q 0.70
+Filter 7: ON PK Fc 8817 Hz Gain 1.6 dB Q 2.28
+Filter 8: ON PK Fc 2283 Hz Gain 1.2 dB Q 3.75
+Filter 9: ON PK Fc 4955 Hz Gain -1.2 dB Q 5.11
+Filter 10: ON PK Fc 977 Hz Gain 1.0 dB Q 5.18
+
+Samsung Galaxy Buds2 Pro	HypetheSonics on GRAS RA0045
+Preamp: -3.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain -1.3 dB Q 0.70
+Filter 2: ON PK Fc 2205 Hz Gain 3.9 dB Q 2.50
+Filter 3: ON PK Fc 255 Hz Gain -0.9 dB Q 1.06
+Filter 4: ON PK Fc 3110 Hz Gain -3.5 dB Q 2.64
+Filter 5: ON PK Fc 7822 Hz Gain 2.3 dB Q 2.67
+Filter 6: ON HSC Fc 10000 Hz Gain -4.2 dB Q 0.70
+Filter 7: ON PK Fc 69 Hz Gain 0.9 dB Q 1.82
+Filter 8: ON PK Fc 9179 Hz Gain 1.8 dB Q 2.32
+Filter 9: ON PK Fc 1006 Hz Gain -0.5 dB Q 2.49
+Filter 10: ON PK Fc 131 Hz Gain -0.5 dB Q 2.07
+
+Sennheiser HD 560S	oratory1990
+Preamp: -6.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain 9.0 dB Q 0.70
+Filter 2: ON PK Fc 8983 Hz Gain 4.4 dB Q 2.63
+Filter 3: ON PK Fc 54 Hz Gain -5.4 dB Q 0.48
+Filter 4: ON PK Fc 1148 Hz Gain -1.5 dB Q 2.38
+Filter 5: ON PK Fc 491 Hz Gain 0.6 dB Q 1.23
+Filter 6: ON HSC Fc 10000 Hz Gain -3.9 dB Q 0.70
+Filter 7: ON PK Fc 7451 Hz Gain 2.0 dB Q 3.91
+Filter 8: ON PK Fc 4502 Hz Gain -1.7 dB Q 6.00
+Filter 9: ON PK Fc 1937 Hz Gain 0.9 dB Q 3.93
+Filter 10: ON PK Fc 5639 Hz Gain -0.9 dB Q 6.00
+
+Sennheiser HD 560S	crinacle on GRAS 43AG-7
+Preamp: -6.4 dB
+Filter 1: ON LSC Fc 105 Hz Gain 7.7 dB Q 0.70
+Filter 2: ON PK Fc 10000 Hz Gain 5.8 dB Q 0.26
+Filter 3: ON PK Fc 4986 Hz Gain -7.6 dB Q 1.41
+Filter 4: ON PK Fc 1228 Hz Gain -2.4 dB Q 2.18
+Filter 5: ON PK Fc 59 Hz Gain -4.5 dB Q 0.61
+Filter 6: ON HSC Fc 10000 Hz Gain -6.6 dB Q 0.70
+Filter 7: ON PK Fc 6487 Hz Gain 2.1 dB Q 6.00
+Filter 8: ON PK Fc 3186 Hz Gain -1.4 dB Q 5.30
+Filter 9: ON PK Fc 3801 Hz Gain 1.5 dB Q 6.00
+Filter 10: ON PK Fc 1956 Hz Gain 1.0 dB Q 6.00
+
+Sennheiser HD 600	oratory1990
+Preamp: -6.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70
+Filter 2: ON PK Fc 125 Hz Gain -2.7 dB Q 0.55
+Filter 3: ON PK Fc 8445 Hz Gain 3.3 dB Q 1.61
+Filter 4: ON PK Fc 522 Hz Gain 0.7 dB Q 1.02
+Filter 5: ON PK Fc 1298 Hz Gain -1.2 dB Q 2.14
+Filter 6: ON HSC Fc 10000 Hz Gain -3.1 dB Q 0.70
+Filter 7: ON PK Fc 3158 Hz Gain -1.8 dB Q 3.67
+Filter 8: ON PK Fc 2166 Hz Gain 0.9 dB Q 3.32
+Filter 9: ON PK Fc 6639 Hz Gain 2.2 dB Q 5.82
+Filter 10: ON PK Fc 5433 Hz Gain -1.2 dB Q 5.70
+
+Sennheiser HD 600	crinacle on GRAS 43AG-7
+Preamp: -6.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.3 dB Q 0.70
+Filter 2: ON PK Fc 10000 Hz Gain 4.4 dB Q 0.75
+Filter 3: ON PK Fc 157 Hz Gain -2.1 dB Q 0.77
+Filter 4: ON PK Fc 1298 Hz Gain -1.8 dB Q 1.90
+Filter 5: ON PK Fc 3326 Hz Gain -2.1 dB Q 3.51
+Filter 6: ON HSC Fc 10000 Hz Gain -3.5 dB Q 0.70
+Filter 7: ON PK Fc 4394 Hz Gain 1.4 dB Q 6.00
+Filter 8: ON PK Fc 57 Hz Gain 0.7 dB Q 4.58
+Filter 9: ON PK Fc 5637 Hz Gain -1.7 dB Q 5.98
+Filter 10: ON PK Fc 6413 Hz Gain 1.7 dB Q 5.98
+
+Sennheiser HD 650	oratory1990
+Preamp: -6.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.4 dB Q 0.70
+Filter 2: ON PK Fc 8800 Hz Gain 5.1 dB Q 1.42
+Filter 3: ON PK Fc 118 Hz Gain -3.1 dB Q 0.50
+Filter 4: ON PK Fc 37 Hz Gain 0.7 dB Q 3.96
+Filter 5: ON PK Fc 3169 Hz Gain -1.7 dB Q 3.89
+Filter 6: ON HSC Fc 10000 Hz Gain -2.1 dB Q 0.70
+Filter 7: ON PK Fc 1227 Hz Gain -1.2 dB Q 2.53
+Filter 8: ON PK Fc 2055 Hz Gain 1.2 dB Q 3.23
+Filter 9: ON PK Fc 587 Hz Gain 0.4 dB Q 1.19
+Filter 10: ON PK Fc 5332 Hz Gain -1.1 dB Q 5.75
+
+Sennheiser HD 650	crinacle on GRAS 43AG-7
+Preamp: -6.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.3 dB Q 0.70
+Filter 2: ON PK Fc 9592 Hz Gain 5.4 dB Q 0.93
+Filter 3: ON PK Fc 152 Hz Gain -2.1 dB Q 0.77
+Filter 4: ON PK Fc 3259 Hz Gain -2.7 dB Q 2.74
+Filter 5: ON PK Fc 1290 Hz Gain -1.6 dB Q 2.09
+Filter 6: ON HSC Fc 10000 Hz Gain -2.8 dB Q 0.70
+Filter 7: ON PK Fc 474 Hz Gain 0.3 dB Q 1.23
+Filter 8: ON PK Fc 259 Hz Gain -0.3 dB Q 2.24
+Filter 9: ON PK Fc 5163 Hz Gain -0.9 dB Q 6.00
+Filter 10: ON PK Fc 6016 Hz Gain 1.1 dB Q 5.99
+
+Sennheiser HD 6XX	oratory1990
+Preamp: -6.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.4 dB Q 0.70
+Filter 2: ON PK Fc 8800 Hz Gain 5.1 dB Q 1.42
+Filter 3: ON PK Fc 118 Hz Gain -3.1 dB Q 0.50
+Filter 4: ON PK Fc 37 Hz Gain 0.7 dB Q 3.96
+Filter 5: ON PK Fc 3169 Hz Gain -1.7 dB Q 3.89
+Filter 6: ON HSC Fc 10000 Hz Gain -2.1 dB Q 0.70
+Filter 7: ON PK Fc 1227 Hz Gain -1.2 dB Q 2.53
+Filter 8: ON PK Fc 2055 Hz Gain 1.2 dB Q 3.23
+Filter 9: ON PK Fc 587 Hz Gain 0.4 dB Q 1.19
+Filter 10: ON PK Fc 5332 Hz Gain -1.1 dB Q 5.75
+
+Sennheiser HD 6XX	Kuulokenurkka
+Preamp: -6.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.6 dB Q 0.70
+Filter 2: ON PK Fc 149 Hz Gain -2.9 dB Q 0.45
+Filter 3: ON PK Fc 460 Hz Gain 1.4 dB Q 1.01
+Filter 4: ON PK Fc 3162 Hz Gain -3.4 dB Q 3.44
+Filter 5: ON PK Fc 4476 Hz Gain 4.4 dB Q 4.17
+Filter 6: ON HSC Fc 10000 Hz Gain 0.6 dB Q 0.70
+Filter 7: ON PK Fc 9618 Hz Gain 5.1 dB Q 3.05
+Filter 8: ON PK Fc 7899 Hz Gain 1.3 dB Q 3.49
+Filter 9: ON PK Fc 1389 Hz Gain -0.8 dB Q 2.51
+Filter 10: ON PK Fc 1954 Hz Gain 0.7 dB Q 3.71
+
+Sennheiser HD 800 S	oratory1990
+Preamp: -6.2 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.6 dB Q 0.70
+Filter 2: ON PK Fc 142 Hz Gain -2.3 dB Q 0.30
+Filter 3: ON PK Fc 1959 Hz Gain 2.5 dB Q 0.88
+Filter 4: ON PK Fc 5679 Hz Gain -4.4 dB Q 4.36
+Filter 5: ON PK Fc 212 Hz Gain -0.5 dB Q 2.36
+Filter 6: ON HSC Fc 10000 Hz Gain -4.3 dB Q 0.70
+Filter 7: ON PK Fc 1043 Hz Gain -1.0 dB Q 2.89
+Filter 8: ON PK Fc 1445 Hz Gain 1.0 dB Q 3.43
+Filter 9: ON PK Fc 2640 Hz Gain -0.9 dB Q 4.01
+Filter 10: ON PK Fc 3421 Hz Gain 1.3 dB Q 5.47
+
+Sennheiser HD 800 S	crinacle on GRAS 43AG-7
+Preamp: -6.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.3 dB Q 0.70
+Filter 2: ON PK Fc 178 Hz Gain -2.7 dB Q 0.46
+Filter 3: ON PK Fc 2036 Hz Gain 3.4 dB Q 1.17
+Filter 4: ON PK Fc 5849 Hz Gain -4.6 dB Q 3.99
+Filter 5: ON PK Fc 34 Hz Gain 0.3 dB Q 3.73
+Filter 6: ON HSC Fc 10000 Hz Gain -3.1 dB Q 0.70
+Filter 7: ON PK Fc 930 Hz Gain -0.4 dB Q 2.39
+Filter 8: ON PK Fc 421 Hz Gain 0.2 dB Q 1.75
+Filter 9: ON PK Fc 3471 Hz Gain 0.8 dB Q 5.83
+Filter 10: ON PK Fc 2730 Hz Gain -0.5 dB Q 5.54
+
+Sennheiser IE 600	oratory1990
+Preamp: -5.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain -2.7 dB Q 0.70
+Filter 2: ON PK Fc 4374 Hz Gain 5.0 dB Q 1.28
+Filter 3: ON PK Fc 196 Hz Gain -1.9 dB Q 1.50
+Filter 4: ON PK Fc 1727 Hz Gain -2.8 dB Q 1.16
+Filter 5: ON PK Fc 798 Hz Gain 1.5 dB Q 1.45
+Filter 6: ON HSC Fc 10000 Hz Gain -7.6 dB Q 0.70
+Filter 7: ON PK Fc 72 Hz Gain 1.4 dB Q 1.93
+Filter 8: ON PK Fc 5857 Hz Gain 3.3 dB Q 5.80
+Filter 9: ON PK Fc 143 Hz Gain -0.7 dB Q 3.18
+Filter 10: ON PK Fc 4796 Hz Gain -0.6 dB Q 4.12
+
+Sennheiser IE 600	crinacle on 711
+Preamp: -4.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain -3.2 dB Q 0.70
+Filter 2: ON PK Fc 4963 Hz Gain 4.2 dB Q 2.12
+Filter 3: ON PK Fc 189 Hz Gain -2.4 dB Q 1.66
+Filter 4: ON PK Fc 1795 Hz Gain -2.4 dB Q 2.23
+Filter 5: ON PK Fc 3596 Hz Gain 3.1 dB Q 2.56
+Filter 6: ON HSC Fc 10000 Hz Gain -6.8 dB Q 0.70
+Filter 7: ON PK Fc 820 Hz Gain 1.5 dB Q 1.36
+Filter 8: ON PK Fc 68 Hz Gain 1.1 dB Q 2.02
+Filter 9: ON PK Fc 1325 Hz Gain -1.2 dB Q 3.23
+Filter 10: ON PK Fc 308 Hz Gain -0.6 dB Q 2.40
+
+Sony MDR-7506	oratory1990
+Preamp: -5.8 dB
+Filter 1: ON LSC Fc 105 Hz Gain 10.3 dB Q 0.70
+Filter 2: ON PK Fc 5435 Hz Gain -3.8 dB Q 0.90
+Filter 3: ON PK Fc 847 Hz Gain 1.9 dB Q 0.70
+Filter 4: ON PK Fc 230 Hz Gain 3.7 dB Q 2.08
+Filter 5: ON PK Fc 48 Hz Gain -9.5 dB Q 0.52
+Filter 6: ON HSC Fc 10000 Hz Gain 3.8 dB Q 0.70
+Filter 7: ON PK Fc 7530 Hz Gain -1.4 dB Q 3.26
+Filter 8: ON PK Fc 2916 Hz Gain -1.9 dB Q 5.57
+Filter 9: ON PK Fc 3748 Hz Gain 2.6 dB Q 5.91
+Filter 10: ON PK Fc 4456 Hz Gain -1.6 dB Q 6.00
+
+Sony MDR-7506	Super Review
+Preamp: -4.0 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.4 dB Q 0.70
+Filter 2: ON PK Fc 466 Hz Gain 2.2 dB Q 0.92
+Filter 3: ON PK Fc 7446 Hz Gain -4.3 dB Q 3.29
+Filter 4: ON PK Fc 52 Hz Gain -7.5 dB Q 0.67
+Filter 5: ON PK Fc 85 Hz Gain 3.4 dB Q 5.66
+Filter 6: ON HSC Fc 10000 Hz Gain 2.6 dB Q 0.70
+Filter 7: ON PK Fc 3825 Hz Gain 3.4 dB Q 5.01
+Filter 8: ON PK Fc 1600 Hz Gain -1.1 dB Q 2.63
+Filter 9: ON PK Fc 9152 Hz Gain -1.5 dB Q 2.75
+Filter 10: ON PK Fc 2925 Hz Gain -1.8 dB Q 6.00
+
+Sony WF-1000XM4	oratory1990
+Preamp: -7.5 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.6 dB Q 0.70
+Filter 2: ON PK Fc 176 Hz Gain -4.2 dB Q 0.60
+Filter 3: ON PK Fc 9973 Hz Gain 3.7 dB Q 1.01
+Filter 4: ON PK Fc 6316 Hz Gain 4.4 dB Q 0.91
+Filter 5: ON PK Fc 498 Hz Gain -1.4 dB Q 1.46
+Filter 6: ON HSC Fc 10000 Hz Gain 3.7 dB Q 0.70
+Filter 7: ON PK Fc 1732 Hz Gain 1.2 dB Q 2.28
+Filter 8: ON PK Fc 3942 Hz Gain -0.8 dB Q 3.10
+Filter 9: ON PK Fc 978 Hz Gain -0.3 dB Q 1.49
+Filter 10: ON PK Fc 38 Hz Gain -0.2 dB Q 2.02
+
+Sony WF-1000XM4	HypetheSonics on GRAS RA0045
+Preamp: -5.5 dB
+Filter 1: ON LSC Fc 105 Hz Gain 0.7 dB Q 0.70
+Filter 2: ON PK Fc 198 Hz Gain -3.0 dB Q 0.53
+Filter 3: ON PK Fc 6503 Hz Gain 5.4 dB Q 1.72
+Filter 4: ON PK Fc 3780 Hz Gain 2.4 dB Q 2.42
+Filter 5: ON PK Fc 20 Hz Gain 0.5 dB Q 2.41
+Filter 6: ON HSC Fc 10000 Hz Gain -7.6 dB Q 0.70
+Filter 7: ON PK Fc 9446 Hz Gain 3.5 dB Q 2.13
+Filter 8: ON PK Fc 1399 Hz Gain 0.9 dB Q 2.41
+Filter 9: ON PK Fc 1318 Hz Gain -0.6 dB Q 4.82
+Filter 10: ON PK Fc 453 Hz Gain -0.4 dB Q 2.59
+
+Sony WF-1000XM5	oratory1990
+Preamp: -2.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain 5.4 dB Q 0.70
+Filter 2: ON PK Fc 68 Hz Gain -4.8 dB Q 0.27
+Filter 3: ON PK Fc 1377 Hz Gain 2.6 dB Q 0.31
+Filter 4: ON PK Fc 1806 Hz Gain -3.5 dB Q 1.16
+Filter 5: ON PK Fc 6875 Hz Gain 1.8 dB Q 3.49
+Filter 6: ON HSC Fc 10000 Hz Gain 2.3 dB Q 0.70
+Filter 7: ON PK Fc 3757 Hz Gain 0.3 dB Q 2.56
+Filter 8: ON PK Fc 5057 Hz Gain -0.7 dB Q 5.70
+Filter 9: ON PK Fc 449 Hz Gain 0.3 dB Q 4.15
+Filter 10: ON PK Fc 677 Hz Gain -0.2 dB Q 2.75
+
+Sony WF-1000XM5	Super Review
+Preamp: -4.4 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.5 dB Q 0.70
+Filter 2: ON PK Fc 177 Hz Gain -3.1 dB Q 0.66
+Filter 3: ON PK Fc 3325 Hz Gain 3.1 dB Q 1.04
+Filter 4: ON PK Fc 1125 Hz Gain 1.2 dB Q 1.73
+Filter 5: ON PK Fc 9771 Hz Gain -3.2 dB Q 5.41
+Filter 6: ON HSC Fc 10000 Hz Gain 4.4 dB Q 0.70
+Filter 7: ON PK Fc 9484 Hz Gain -2.4 dB Q 5.08
+Filter 8: ON PK Fc 63 Hz Gain 0.2 dB Q 1.90
+Filter 9: ON PK Fc 516 Hz Gain -0.5 dB Q 2.20
+Filter 10: ON PK Fc 330 Hz Gain 0.2 dB Q 1.34
+
+Sony WH-1000XM3	oratory1990
+Preamp: -5.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain -4.1 dB Q 0.70
+Filter 2: ON PK Fc 143 Hz Gain -5.9 dB Q 1.02
+Filter 3: ON PK Fc 1411 Hz Gain 6.2 dB Q 1.10
+Filter 4: ON PK Fc 697 Hz Gain -2.8 dB Q 0.92
+Filter 5: ON PK Fc 4315 Hz Gain 4.4 dB Q 1.98
+Filter 6: ON HSC Fc 10000 Hz Gain 1.4 dB Q 0.70
+Filter 7: ON PK Fc 9032 Hz Gain -1.5 dB Q 2.00
+Filter 8: ON PK Fc 6657 Hz Gain 2.1 dB Q 6.00
+Filter 9: ON PK Fc 5637 Hz Gain -1.2 dB Q 5.83
+Filter 10: ON PK Fc 55 Hz Gain 0.3 dB Q 2.24
+
+Sony WH-1000XM3	Super Review
+Preamp: -6.4 dB
+Filter 1: ON LSC Fc 105 Hz Gain -3.7 dB Q 0.70
+Filter 2: ON PK Fc 142 Hz Gain -6.2 dB Q 0.95
+Filter 3: ON PK Fc 4320 Hz Gain 6.2 dB Q 1.68
+Filter 4: ON PK Fc 1106 Hz Gain 4.4 dB Q 1.92
+Filter 5: ON PK Fc 607 Hz Gain -1.8 dB Q 1.81
+Filter 6: ON HSC Fc 10000 Hz Gain 5.4 dB Q 0.70
+Filter 7: ON PK Fc 2511 Hz Gain -2.4 dB Q 3.37
+Filter 8: ON PK Fc 1938 Hz Gain 1.1 dB Q 4.39
+Filter 9: ON PK Fc 3429 Hz Gain 1.3 dB Q 4.76
+Filter 10: ON PK Fc 5490 Hz Gain -1.5 dB Q 6.00
+
+Sony WH-1000XM4	oratory1990
+Preamp: -6.1 dB
+Filter 1: ON LSC Fc 105 Hz Gain -4.2 dB Q 0.70
+Filter 2: ON PK Fc 143 Hz Gain -5.2 dB Q 1.10
+Filter 3: ON PK Fc 2289 Hz Gain 6.1 dB Q 1.57
+Filter 4: ON PK Fc 56 Hz Gain 1.2 dB Q 1.19
+Filter 5: ON PK Fc 5144 Hz Gain -3.2 dB Q 6.00
+Filter 6: ON HSC Fc 10000 Hz Gain -1.0 dB Q 0.70
+Filter 7: ON PK Fc 407 Hz Gain 1.7 dB Q 3.14
+Filter 8: ON PK Fc 6715 Hz Gain 3.0 dB Q 5.99
+Filter 9: ON PK Fc 1007 Hz Gain 1.0 dB Q 3.41
+Filter 10: ON PK Fc 576 Hz Gain -1.2 dB Q 3.55
+
+Sony WH-1000XM4	crinacle on GRAS 43AG-7
+Preamp: -5.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain -3.0 dB Q 0.70
+Filter 2: ON PK Fc 141 Hz Gain -5.5 dB Q 0.78
+Filter 3: ON PK Fc 2185 Hz Gain 5.6 dB Q 1.74
+Filter 4: ON PK Fc 394 Hz Gain 2.5 dB Q 2.90
+Filter 5: ON PK Fc 71 Hz Gain 1.4 dB Q 1.75
+Filter 6: ON HSC Fc 10000 Hz Gain 1.3 dB Q 0.70
+Filter 7: ON PK Fc 6760 Hz Gain 3.1 dB Q 5.86
+Filter 8: ON PK Fc 5371 Hz Gain -2.6 dB Q 5.90
+Filter 9: ON PK Fc 1008 Hz Gain 1.5 dB Q 3.78
+Filter 10: ON PK Fc 1425 Hz Gain -1.1 dB Q 4.29
+
+Sony WH-1000XM5	oratory1990
+Preamp: -6.2 dB
+Filter 1: ON LSC Fc 105 Hz Gain -3.2 dB Q 0.70
+Filter 2: ON PK Fc 2448 Hz Gain 6.9 dB Q 2.46
+Filter 3: ON PK Fc 173 Hz Gain -5.6 dB Q 0.96
+Filter 4: ON PK Fc 3028 Hz Gain -5.4 dB Q 2.03
+Filter 5: ON PK Fc 1327 Hz Gain 3.3 dB Q 0.58
+Filter 6: ON HSC Fc 10000 Hz Gain 4.9 dB Q 0.70
+Filter 7: ON PK Fc 6110 Hz Gain -2.3 dB Q 5.81
+Filter 8: ON PK Fc 875 Hz Gain -1.2 dB Q 4.07
+Filter 9: ON PK Fc 1197 Hz Gain 1.0 dB Q 3.28
+Filter 10: ON PK Fc 63 Hz Gain 0.4 dB Q 2.13
+
+Sony WH-1000XM5	Super Review
+Preamp: -6.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain -4.2 dB Q 0.70
+Filter 2: ON PK Fc 172 Hz Gain -5.3 dB Q 0.86
+Filter 3: ON PK Fc 1100 Hz Gain 4.8 dB Q 1.19
+Filter 4: ON PK Fc 4535 Hz Gain 3.7 dB Q 3.39
+Filter 5: ON PK Fc 64 Hz Gain 1.7 dB Q 1.64
+Filter 6: ON HSC Fc 10000 Hz Gain 6.7 dB Q 0.70
+Filter 7: ON PK Fc 8970 Hz Gain 3.8 dB Q 4.58
+Filter 8: ON PK Fc 6277 Hz Gain -3.2 dB Q 5.41
+Filter 9: ON PK Fc 2999 Hz Gain -2.6 dB Q 4.70
+Filter 10: ON PK Fc 2430 Hz Gain 2.1 dB Q 6.00
+
+Truthear Hexa	oratory1990
+Preamp: -3.2 dB
+Filter 1: ON LSC Fc 105 Hz Gain -0.1 dB Q 0.70
+Filter 2: ON PK Fc 4844 Hz Gain 3.4 dB Q 1.81
+Filter 3: ON PK Fc 199 Hz Gain -1.9 dB Q 1.54
+Filter 4: ON PK Fc 62 Hz Gain 1.6 dB Q 1.05
+Filter 5: ON PK Fc 3160 Hz Gain -2.1 dB Q 3.72
+Filter 6: ON HSC Fc 10000 Hz Gain -4.4 dB Q 0.70
+Filter 7: ON PK Fc 707 Hz Gain 1.0 dB Q 1.89
+Filter 8: ON PK Fc 6318 Hz Gain 1.6 dB Q 5.54
+Filter 9: ON PK Fc 349 Hz Gain -0.5 dB Q 2.22
+Filter 10: ON PK Fc 2113 Hz Gain 0.6 dB Q 3.41
+
+Truthear Hexa	HypetheSonics on GRAS RA0045
+Preamp: -5.7 dB
+Filter 1: ON LSC Fc 105 Hz Gain -2.3 dB Q 0.70
+Filter 2: ON PK Fc 5758 Hz Gain 5.8 dB Q 2.06
+Filter 3: ON PK Fc 198 Hz Gain -2.2 dB Q 0.75
+Filter 4: ON PK Fc 63 Hz Gain 3.5 dB Q 0.70
+Filter 5: ON PK Fc 1322 Hz Gain -1.1 dB Q 2.37
+Filter 6: ON HSC Fc 10000 Hz Gain -5.4 dB Q 0.70
+Filter 7: ON PK Fc 3148 Hz Gain -1.8 dB Q 3.86
+Filter 8: ON PK Fc 4280 Hz Gain 1.5 dB Q 4.30
+Filter 9: ON PK Fc 6993 Hz Gain 1.8 dB Q 5.74
+Filter 10: ON PK Fc 758 Hz Gain 0.4 dB Q 2.41
+
+Truthear x Crinacle Zero	oratory1990
+Preamp: -4.3 dB
+Filter 1: ON LSC Fc 105 Hz Gain 6.7 dB Q 0.70
+Filter 2: ON PK Fc 254 Hz Gain 3.6 dB Q 0.38
+Filter 3: ON PK Fc 71 Hz Gain -7.3 dB Q 0.42
+Filter 4: ON PK Fc 4967 Hz Gain -2.5 dB Q 3.55
+Filter 5: ON PK Fc 2574 Hz Gain -1.4 dB Q 1.07
+Filter 6: ON HSC Fc 10000 Hz Gain -2.1 dB Q 0.70
+Filter 7: ON PK Fc 352 Hz Gain -0.6 dB Q 2.27
+Filter 8: ON PK Fc 658 Hz Gain 0.6 dB Q 2.25
+Filter 9: ON PK Fc 207 Hz Gain 0.6 dB Q 3.05
+Filter 10: ON PK Fc 1186 Hz Gain -0.4 dB Q 2.72
+
+Truthear x Crinacle Zero	crinacle on 711
+Preamp: -3.8 dB
+Filter 1: ON LSC Fc 105 Hz Gain 4.7 dB Q 0.70
+Filter 2: ON PK Fc 8552 Hz Gain 2.8 dB Q 1.05
+Filter 3: ON PK Fc 59 Hz Gain -4.3 dB Q 0.77
+Filter 4: ON PK Fc 765 Hz Gain 2.1 dB Q 0.78
+Filter 5: ON PK Fc 2204 Hz Gain -2.0 dB Q 0.38
+Filter 6: ON HSC Fc 10000 Hz Gain -1.6 dB Q 0.70
+Filter 7: ON PK Fc 188 Hz Gain 1.5 dB Q 2.26
+Filter 8: ON PK Fc 101 Hz Gain -0.9 dB Q 1.85
+Filter 9: ON PK Fc 61 Hz Gain 0.5 dB Q 2.87
+Filter 10: ON PK Fc 339 Hz Gain -0.4 dB Q 1.89

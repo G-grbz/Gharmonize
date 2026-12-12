@@ -158,9 +158,11 @@ export function playlistSubmenu(getTrackIds, { onlineItem = null } = {}) {
 
 // ---- menus --------------------------------------------------------------------------
 
-export function trackMenu(track, at, { playlist = null, entryId = null, onRemoved = null } = {}) {
+export function trackMenu(track, at, { playlist = null, entryId = null, onRemoved = null, extraItems = [] } = {}) {
   const item = () => fromTrack(track)
   contextMenu([
+    ...extraItems,
+    extraItems.length > 0 && 'sep',
     { label: t('player.menu.playNext'), icon: 'playNext', run: () => app.player.playNext([item()]) },
     { label: t('player.menu.addToQueue'), icon: 'queue', run: () => app.player.addToQueue([item()]) },
     { label: t('player.menu.addToPlaylist'), icon: 'playlistAdd', submenu: playlistSubmenu(async () => [track.id]) },
@@ -180,9 +182,11 @@ export function trackMenu(track, at, { playlist = null, entryId = null, onRemove
   ], at)
 }
 
-export function onlineMenu(item, at) {
+export function onlineMenu(item, at, { extraItems = [] } = {}) {
   const owned = adoptDownload(item)
   contextMenu([
+    ...extraItems,
+    extraItems.length > 0 && 'sep',
     owned && { label: t('player.menu.playFromLibrary'), icon: 'play', run: () => playOnline([item], 0) },
     !owned && item.previewUrl && { label: t('player.menu.preview'), icon: 'play', run: () => playOnline([item], 0) },
     owned && { label: t('player.menu.playNext'), icon: 'playNext', run: () => app.player.playNext([fromOnline(item)]) },

@@ -19,6 +19,7 @@ import java.io.IOException
  */
 class App : Application() {
   lateinit var prefs: Prefs
+  val usbAudio by lazy { com.gharmonize.player.playback.UsbAudio(this) }
   lateinit var servers: ServerManager
   lateinit var api: Api
   lateinit var images: ImageLoader
@@ -41,6 +42,8 @@ class App : Application() {
     images = ImageLoader(this)
     com.gharmonize.player.playback.Offline.init(this)
     com.gharmonize.player.playback.AudioEq.load(prefs)
+    com.gharmonize.player.playback.AudioTools.load(prefs)
+    com.gharmonize.player.playback.AutoEq.load(prefs, assets.open("autoeq.txt").bufferedReader().use { it.readText() })
   }
 
   fun streamQuality(): String = if (servers.isMetered()) prefs.qualityMobile else prefs.qualityWifi

@@ -90,10 +90,14 @@ requires one of the remote access options below.
 
 ### Playback
 
-The Web Player provides library browsing, playlists, favorites, queue management,
-listening statistics, synchronized lyrics and selectable progress bar styles.
-The Android client also provides background playback, notification and lock
-screen controls, an equalizer and separate Wi-Fi/mobile streaming quality.
+In the Web Player, open **Now Playing → Queue** to search the current queue.
+For a library track, open **More options → Equalizer** and choose **Bass boost**,
+**Pop**, **Rock**, **Vocals** or **Off**. The presets require Web Audio support.
+Online previews bypass the equalizer.
+
+Use **Cover style** in the Web Player account settings or Android settings to
+choose **Classic** or **Full-bleed artwork**. The ring progress bar works with
+the classic cover. Switching back restores your saved ring preference.
 
 In the Android client, swipe up on the mini player or album cover to open the
 queue. Swipe down from the queue sheet's handle to close it. Create playlists
@@ -102,6 +106,52 @@ from the library or save tracks, albums and the queue to an editable playlist.
 Online discovery uses the enabled providers. Items already in your library play
 from your server; supported unowned items may offer preview clips. Accounts with
 download permission can add supported items through Gharmonize's download engine.
+
+### Android audio settings
+
+Open **Settings → Equalizer**. To keep a separate setup for a headset, speaker
+or DAC, start playback on that output and turn on **Remember settings for this
+output**. If you plug different headphones into the same DAC, select the
+headphone profile again when you switch pairs.
+
+| Control | How to use it |
+| --- | --- |
+| **AutoEQ · Headphones** | Search by brand or model and tap a measurement source. The app includes 78 offline profiles for 39 models. **Remove** clears the headphone correction. |
+| **Basic** | Pick a preset or adjust the ten bands. Automatic headroom compensates for the largest band boost. |
+| **Advanced → Parametric EQ** | Add a peak or shelf filter and set frequency, gain and Q. The switch bypasses your filters without deleting them. |
+| **Advanced → ReplayGain** | Choose track or album gain. Album mode falls back to track gain. Playback level stays unchanged when the stream has no usable gain tags. |
+| **Advanced → Crossfeed** | Blend low frequencies between stereo channels. The dashed line shows the direct channel response for a signal on one side. |
+
+**Crossfade** overlaps the end of one song with the beginning of the next.
+**Crossfeed** changes the stereo image within a song. You can use both together.
+
+**Import TXT or CSV** accepts AutoEQ ParametricEQ text and Gharmonize CSV with
+up to 16 filters. Review the preamp and filter count before applying the file.
+Export saves your manual filters or, if there are none, the selected AutoEQ
+profile. The two corrections add together, so remove the original AutoEQ
+selection if you import the same profile for editing.
+
+### USB DAC and signal path
+
+During playback, tap **Show signal path** to see the source format, available
+bitrate, active effects, limiter gain reduction, player PCM format and routed
+output. A preferred device can differ from the active output.
+
+**Show DAC capabilities** lists formats reported by Android. Tap **Read USB
+capabilities** to query the DAC directly. Android may request USB permission.
+The two lists can differ. The EQ processor accepts 16-bit PCM and floating-point
+PCM. Device capabilities alone cannot establish the final hardware format.
+
+Check the DAC volume before changing modes.
+
+- **DSP** enables your saved audio processing and crossfade settings.
+- **Bit-Perfect** bypasses app effects and crossfade. On Android 14 or later,
+  the app requests a matching Bit-Perfect mixer configuration when available.
+  Check the status under the mode buttons. Android may still process audio if
+  the request is unavailable or declined.
+- **USB Exclusive · AAudio** requests exclusive stereo access for this session.
+  It can briefly interrupt playback. If the request fails, the app returns to
+  Android audio with DSP off. Exclusive access alone cannot verify sample integrity.
 
 ## Listen away from home
 
@@ -174,14 +224,21 @@ Restart the server after editing its active `.env` file manually.
 
 ## Build the Android client from source
 
-Requirements: a JDK between 17 and 23 (17 recommended) and the Android SDK with
-the Android 36 platform (installed with Android Studio, or with the command line
-tools and `sdkmanager --licenses`). Linux and macOS:
+Use JDK 17–23 (17 recommended), Android SDK Platform 36 and the side-by-side
+NDK `27.3.13750724` for the AAudio module. Install the SDK components through
+Android Studio or run `sdkmanager "platforms;android-36" "ndk;27.3.13750724"`
+and accept the SDK licenses. On Linux and macOS, run the build script from the
+repository root.
 
 ```bash
 android/scripts/build-apk.sh            # release APK
 android/scripts/build-apk.sh --debug    # debug APK
 ```
+
+The APK includes the [AutoEQ catalog](../android/app/src/main/assets/autoeq.txt).
+Regular builds use the checked-in profiles. To refresh them manually, run
+`python3 android/scripts/prepare-autoeq.py` with `curl` installed and review
+the catalog and [license](../android/app/src/main/assets/licenses/AutoEq.txt) changes.
 
 The script needs no environment set up by hand. It:
 

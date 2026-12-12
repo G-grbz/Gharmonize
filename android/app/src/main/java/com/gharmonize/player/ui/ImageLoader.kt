@@ -189,6 +189,24 @@ fun Artwork(
   size: Int = 256,
   placeholder: ImageVector = FluentIcons.MusicNote,
 ) {
+  val (bitmap, missing) = rememberArtworkImage(ref, size)
+  Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+    when {
+      bitmap != null -> Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+      // Artists: the empty profile; songs, albums and lists: the owl record.
+      missing -> Image(
+        androidx.compose.ui.res.painterResource(if (placeholder == FluentIcons.Person) com.gharmonize.player.R.drawable.no_photo else com.gharmonize.player.R.drawable.no_cover),
+        contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+      )
+      else -> Icon(placeholder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+internal data class ArtworkImage(val bitmap: Bitmap?, val missing: Boolean)
+
+@Composable
+internal fun rememberArtworkImage(ref: String?, size: Int): ArtworkImage {
   val uri = remember(ref, size) { App.artworkUri(ref, size) }
   val key = "$uri@$size"
   val offlineReady = offlineArtworkTrackId(uri)?.let { Offline.artworkReady[it] } == true
@@ -202,16 +220,5 @@ fun Artwork(
       missing = bitmap == null
     }
   }
-  Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-    val bmp = bitmap
-    when {
-      bmp != null -> Image(bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-      // Artists: the empty profile; songs, albums and lists: the owl record.
-      missing -> Image(
-        androidx.compose.ui.res.painterResource(if (placeholder == FluentIcons.Person) com.gharmonize.player.R.drawable.no_photo else com.gharmonize.player.R.drawable.no_cover),
-        contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-      )
-      else -> Icon(placeholder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-  }
+  return ArtworkImage(bitmap, missing)
 }

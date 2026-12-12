@@ -4,6 +4,7 @@
 import { app, bus, store } from './app.js'
 import { post, get, streamUrl, artworkUrl, absoluteUrl, previewStreamUrl } from './api.js'
 import { t, toast } from './dom.js'
+import { PlaybackEqualizer } from './equalizer.js'
 import { shuffleInPlace } from './random.js'
 
 let seq = 0
@@ -97,6 +98,8 @@ export class Engine {
     this.a = this.makeAudio()
     this.b = this.makeAudio()
     this.audio = this.a
+    this.libraryDecks = [this.a, this.b]
+    this.equalizer = new PlaybackEqualizer(this.libraryDecks, app.prefs.eqPreset)
     this.queue = []
     this.ordered = null
     this.index = -1
@@ -258,6 +261,7 @@ export class Engine {
   }
 
   resume() {
+    if (this.current?.type === 'library') this.equalizer.resume()
     this.audio.play().catch((error) => {
       if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') this.onError()
       this.emitState()
@@ -411,6 +415,7 @@ export class Engine {
 
   reset() {
     this.flushPlay(false)
+    this.finishFade()
     this.audio.pause()
     this.a.removeAttribute('src'); this.a.load()
     this.b.removeAttribute('src'); this.b.load()
@@ -424,6 +429,27 @@ export class Engine {
 
   srcFor(item, quality = app.prefs.quality) {
     return item.type === 'preview' ? item.previewUrl : streamUrl(item.id, quality)
+  }
+
+  // Preview URLs can redirect cross-origin, where a Web Audio media source
+  // would be silent. Keep their elements outside the library EQ graph.
+  useDeck(item, previous) {
+    const slot = previous === this.a ? 'a' : 'b'
+    const decks = item.type === 'preview'
+      ? (this.previewDecks ??= [this.makeAudio(), this.makeAudio()])
+      : this.libraryDecks
+    const deck = decks[slot === 'a' ? 0 : 1]
+    if (deck !== previous) {
+      previous.pause()
+      if (previous.getAttribute('src')) {
+        previous.removeAttribute('src')
+        previous.load()
+      }
+      previous.dataset.uid = ''
+      this[slot] = deck
+      if (this.audio === previous) this.audio = deck
+    }
+    return deck
   }
 
   load(item, { autoplay = true, startAt = null, keepHistory = false, quality = null } = {}) {
@@ -443,7 +469,7 @@ export class Engine {
     } else {
       if (other.getAttribute('src')) { other.removeAttribute('src'); other.load() }
       other.dataset.uid = ''
-      this.audio.src = src
+      this.useDeck(item, this.audio).src = src
     }
     this.audio.dataset.uid = item.uid
     this.pendingStart = startAt != null && startAt > 0 ? startAt : null
@@ -514,7 +540,7 @@ export class Engine {
     const nextItem = nextIndex >= 0 ? this.queue[nextIndex] : null
     if (!nextItem || nextItem.uid === this.current?.uid) return
     const outgoing = this.audio
-    const incoming = outgoing === this.a ? this.b : this.a
+    const incoming = this.useDeck(nextItem, outgoing === this.a ? this.b : this.a)
     const src = this.srcFor(nextItem)
     if (incoming.dataset.uid !== nextItem.uid || incoming.getAttribute('src') !== src) {
       incoming.dataset.uid = nextItem.uid
@@ -537,6 +563,7 @@ export class Engine {
       if (p >= 1) this.finishFade()
     }
     this.fade = { outgoing, timer: setInterval(step, 50) }
+    if (nextItem.type === 'library') this.equalizer.resume()
     incoming.play().catch(() => this.finishFade())
     this.prefetchAutoplay()
     this.updateMediaSession()
@@ -561,8 +588,8 @@ export class Engine {
 
   preloadNext() {
     const next = this.repeat === 'one' ? null : this.queue[this.index + 1]
-    if (!next) return
-    const other = this.audio === this.a ? this.b : this.a
+    if (!next || this.fade) return
+    const other = this.useDeck(next, this.audio === this.a ? this.b : this.a)
     if (other.dataset.uid === next.uid) return
     other.dataset.uid = next.uid
     other.preload = 'auto'

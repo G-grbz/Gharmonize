@@ -13,6 +13,12 @@ Gharmonize bundles several third-party command-line tools in its desktop and Doc
 | yt-dlp | The Unlicense (public domain) |
 | deno | MIT License |
 
+## Android Player assets
+
+The Android APK bundles a selection of AutoEQ headphone profiles. The
+[AutoEQ license and source revision](../android/app/src/main/assets/licenses/AutoEq.txt)
+are included in the APK under `assets/licenses/AutoEq.txt`.
+
 ---
 
 ## License Text Locations

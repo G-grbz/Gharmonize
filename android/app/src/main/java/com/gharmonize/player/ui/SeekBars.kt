@@ -59,6 +59,13 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 val PROGRESS_STYLES = listOf("ring", "classic", "bold", "minimal", "wave", "segments", "dots", "gradient", "needle", "ribbon")
+private val LINEAR_PROGRESS_STYLES = PROGRESS_STYLES.filter { it != "ring" }
+
+internal fun availableProgressStyles(immersiveCover: Boolean): List<String> =
+  if (immersiveCover) LINEAR_PROGRESS_STYLES else PROGRESS_STYLES
+
+internal fun effectiveProgressStyle(stored: String, immersiveCover: Boolean): String =
+  stored.takeIf { it in availableProgressStyles(immersiveCover) } ?: if (immersiveCover) "classic" else "ring"
 
 private val Played = Color.White
 private val Rest = Color.White.copy(alpha = 0.25f)
@@ -259,6 +266,7 @@ fun CoverDial(
   onSeekCommit: (Float) -> Unit,
   onToggleMute: (() -> Unit)? = null,
   maxDiameter: Dp = 390.dp,
+  modifier: Modifier = Modifier,
 ) {
   var seekDrag by remember { mutableStateOf<Float?>(null) }
   var volDrag by remember { mutableStateOf<Float?>(null) }
@@ -268,7 +276,7 @@ fun CoverDial(
   val muteCb = rememberUpdatedState(onToggleMute)
   val white = Color.White
 
-  BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+  BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     if (!ring && !volumeArc) {
       val diameter = minOf(maxWidth, maxHeight, maxDiameter)
       Box(Modifier.size(diameter).clip(CircleShape).background(white.copy(alpha = 0.12f)).border(2.dp, white.copy(alpha = 0.32f), CircleShape).padding(10.dp)) {
@@ -278,6 +286,7 @@ fun CoverDial(
     }
     // Leave room on the right for the volume arc and its speaker mark.
     val art = minOf(if (volumeArc) (maxWidth - 52.dp) / VOL_RADIUS else maxWidth * 0.9f, maxHeight - 12.dp, maxDiameter)
+    if (art <= 2.dp) return@BoxWithConstraints
     val canvas = art * 1.5f
     Box(Modifier.requiredSize(canvas), contentAlignment = Alignment.Center) {
       Box(

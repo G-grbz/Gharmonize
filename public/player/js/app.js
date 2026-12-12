@@ -36,7 +36,9 @@ export const bus = new Bus()
 const PREF_DEFAULTS = {
   quality: 'original',
   normalize: false,
+  coverStyle: 'classic',
   progressStyle: 'classic',
+  eqPreset: 'off',
   autoplay: true,
   preload: true,
   // Seconds the end of a song overlaps the next one (0 = off).

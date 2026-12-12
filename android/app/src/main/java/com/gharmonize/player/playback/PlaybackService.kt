@@ -69,34 +69,61 @@ class PlaybackService : MediaLibraryService() {
   private lateinit var buildPlayer: (Boolean) -> ExoPlayer
   private var mainPlayer: ExoPlayer? = null
   private var helper: ExoPlayer? = null
-  private var fadeStart = 0L
-  private var fadeMs = 1L
+  private var handoverDeadline = 0L
+  private var skipFade = false
   private var handingOver = false
   private val handler = android.os.Handler(android.os.Looper.getMainLooper())
   private val crossfadeTick = object : Runnable {
     override fun run() {
-      runCatching { crossfadeStep() }
+      try {
+        crossfadeStep()
+      } catch (error: RuntimeException) {
+        android.util.Log.w("PlaybackService", "Cancelling crossfade", error)
+        skipFade = true
+        cancelCrossfade()
+      }
+      (application as App).usbAudio.updateMeter()
       mainPlayer?.let { if (it.isPlaying && SystemClock.elapsedRealtime() - lastQueueSave > 10_000) saveQueue(it) }
       handler.postDelayed(this, if (helper != null) 50L else 250L)
     }
   }
 
   private fun crossfadeStep() {
+    if (AudioEq.bypass) return
     val p = mainPlayer ?: return
     val h = helper
     if (h != null) {
       if (handingOver) {
         // The main player took over: drop the helper once it plays.
-        if (p.playbackState == Player.STATE_READY && p.isPlaying) cancelCrossfade()
+        if (p.isPlaying || !p.playWhenReady || !h.isPlaying ||
+            SystemClock.elapsedRealtime() >= handoverDeadline) cancelCrossfade()
         return
       }
-      val x = ((SystemClock.elapsedRealtime() - fadeStart).toFloat() / fadeMs).coerceIn(0f, 1f)
+      val next = p.nextMediaItemIndex
+      if (!p.playWhenReady || p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED ||
+          h.playerError != null || h.playbackState == Player.STATE_ENDED ||
+          next == C.INDEX_UNSET || p.getMediaItemAt(next).mediaId != h.currentMediaItem?.mediaId) {
+        skipFade = true
+        cancelCrossfade()
+        return
+      }
+      // Never fade the outgoing song into silence while the helper loads.
+      if (!h.isPlaying || !p.isPlaying) {
+        if (h.volume > 0f || !p.isPlaying) {
+          skipFade = true
+          cancelCrossfade()
+        }
+        return
+      }
+      val remaining = (p.duration - p.currentPosition).coerceAtLeast(0)
+      val elapsed = h.currentPosition.coerceAtLeast(0)
+      val x = (elapsed.toFloat() / (elapsed + remaining).coerceAtLeast(1)).coerceIn(0f, 1f)
       p.volume = kotlin.math.cos(x * Math.PI / 2).toFloat()
       h.volume = kotlin.math.sin(x * Math.PI / 2).toFloat()
       return
     }
     val seconds = (application as App).prefs.crossfadeSeconds
-    if (seconds <= 0 || !p.isPlaying || p.repeatMode == Player.REPEAT_MODE_ONE) return
+    if (skipFade || seconds <= 0 || !p.isPlaying || p.repeatMode == Player.REPEAT_MODE_ONE) return
     val duration = p.duration
     if (duration == C.TIME_UNSET || duration < (seconds * 2 + 5) * 1000L) return
     val remaining = duration - p.currentPosition
@@ -106,19 +133,19 @@ class PlaybackService : MediaLibraryService() {
     val next = p.getMediaItemAt(nextIndex)
     if (!next.mediaId.startsWith("t:")) return
     val hp = buildPlayer(false)
+    helper = hp
+    hp.setPreferredAudioDevice((application as App).usbAudio.state.value.device)
     hp.volume = 0f
     hp.setMediaItem(withPlayableUri(next))
     hp.prepare()
     hp.play()
-    helper = hp
-    fadeStart = SystemClock.elapsedRealtime()
-    fadeMs = remaining
     handingOver = false
   }
 
   private fun cancelCrossfade() {
-    helper?.let { runCatching { it.stop(); it.release() } }
+    val old = helper
     helper = null
+    old?.let { runCatching { it.release() } }
     handingOver = false
     mainPlayer?.volume = 1f
   }
@@ -134,15 +161,17 @@ class PlaybackService : MediaLibraryService() {
     val stream = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, http)) { spec -> app.resolveDataSpec(spec) }
     // Songs saved on the phone play from there; the others stream.
     val dataSource = Offline.playbackFactory(this, stream)
-    // The equalizer runs inside the player's own audio pipeline.
-    val renderers = object : DefaultRenderersFactory(this) {
-      override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-        DefaultAudioSink.Builder(context)
-          .setEnableFloatOutput(enableFloatOutput)
-          .setAudioProcessors(arrayOf(EqualizerProcessor()))
-          .build()
-    }
     buildPlayer = { main ->
+      val controller = if (main) app.usbAudio else null
+      val audio = controller?.stream ?: PlaybackStream()
+      val renderers = object : DefaultRenderersFactory(this) {
+        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+          DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(true)
+            .setAudioOutputProvider(EqOutputProvider(context, audio, controller))
+            .setAudioProcessors(arrayOf(EqualizerProcessor(audio)))
+            .build()
+      }
       ExoPlayer.Builder(this, renderers)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
         // Only the main player takes audio focus; the crossfade helper must
@@ -150,12 +179,24 @@ class PlaybackService : MediaLibraryService() {
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), main)
         .setHandleAudioBecomingNoisy(main)
         .setWakeMode(C.WAKE_MODE_NETWORK)
-        .build()
+        .build().also { exo ->
+          exo.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onAudioInputFormatChanged(
+              eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+              format: androidx.media3.common.Format,
+              decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+            ) {
+              audio.info = StreamInfo.from(format)
+              controller?.sourceChanged(audio.info)
+            }
+          })
+        }
     }
     val player = buildPlayer(true)
     restoreQueue(player)
     player.addListener(historyListener(player))
     mainPlayer = player
+    app.usbAudio.attach(player) { if (helper != null) cancelCrossfade() }
     handler.post(crossfadeTick)
     // While music plays, new releases of followed artists are checked now and then.
     scope.launch {
@@ -189,6 +230,7 @@ class PlaybackService : MediaLibraryService() {
 
   override fun onDestroy() {
     handler.removeCallbacks(crossfadeTick)
+    (application as App).usbAudio.detach()
     cancelCrossfade()
     mainPlayer?.let { saveQueue(it, now = true) }
     session?.run {
@@ -211,7 +253,10 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-      if (reason == Player.DISCONTINUITY_REASON_SEEK && helper != null && !handingOver) cancelCrossfade()
+      if (reason == Player.DISCONTINUITY_REASON_SEEK && !handingOver) {
+        skipFade = false
+        if (helper != null) cancelCrossfade()
+      }
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -223,11 +268,14 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+      skipFade = false
       val h = helper
       if (h != null && !handingOver) {
-        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && mediaItem?.mediaId == h.currentMediaItem?.mediaId) {
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && h.isPlaying && h.currentPosition > 0 &&
+            mediaItem?.mediaId == h.currentMediaItem?.mediaId) {
           // The faded-in song continues on the main player from where it is.
           handingOver = true
+          handoverDeadline = SystemClock.elapsedRealtime() + 1500L
           player.volume = h.volume
           player.seekTo(h.currentPosition + 60)
         } else cancelCrossfade()
@@ -239,6 +287,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onPlaybackStateChanged(state: Int) {
+      if (helper != null && (state == Player.STATE_IDLE || state == Player.STATE_ENDED)) cancelCrossfade()
       if (state == Player.STATE_ENDED) {
         flushPlay(player, completed = true)
       }
@@ -259,6 +308,11 @@ class PlaybackService : MediaLibraryService() {
     // The home ↔ Tailscale switch breaks the open connection: re-resolve the
     // server and continue from the same position (a few times per track).
     override fun onPlayerError(error: PlaybackException) {
+      if (helper != null) cancelCrossfade()
+      // A decoder/DSP failure is not a connectivity change. Reopening the
+      // same faulty block repeatedly also stalls the queue.
+      if (error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK ||
+          error.errorCode == PlaybackException.ERROR_CODE_UNSPECIFIED) return
       val now = SystemClock.elapsedRealtime()
       if (now - lastRetryAt > 60_000) retries = 0
       if (retries >= 3) return

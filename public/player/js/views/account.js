@@ -7,7 +7,7 @@ import { h, t, icon, clear, toggle, toast, toastError, fmtRelative, confirmDialo
 import { applyAccent, currentAccent, ACCENTS, applyPalette, currentPalette, PALETTES } from '../theme.js'
 import { showShortcuts } from '../chrome.js'
 import { pairingPanel } from '../pairing.js'
-import { PROGRESS_STYLES, progressStyle } from '../seekbar.js'
+import { availableProgressStyles, progressStyle } from '../seekbar.js'
 
 const QUALITIES = ['original', 'high', 'normal', 'low', 'saver']
 const LANGS = [['tr', 'Türkçe'], ['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español']]
@@ -151,7 +151,20 @@ export async function render() {
     settingRow(t('player.account.preload'), t('player.account.preloadHint'), toggle(app.prefs.preload, (v) => app.setPref('preload', v))),
     settingRow(t('player.crossfade.title'), t('player.crossfade.hint'), crossfadeSelect())))
 
-  const progress = h('select', { class: 'select' }, PROGRESS_STYLES.map((key) => h('option', { value: key, selected: progressStyle() === key, text: t(`player.progress.${key}`) })))
+  const cover = h('select', { class: 'select', 'aria-label': t('player.cover.title') },
+    h('option', { value: 'classic', selected: app.prefs.coverStyle !== 'immersive', text: t('player.cover.classic') }),
+    h('option', { value: 'immersive', selected: app.prefs.coverStyle === 'immersive', text: t('player.cover.immersive') }))
+  const progress = h('select', { class: 'select' })
+  function paintProgressStyles() {
+    const selected = progressStyle()
+    progress.replaceChildren(...availableProgressStyles().map((key) =>
+      h('option', { value: key, selected: selected === key, text: t(`player.progress.${key}`) })))
+  }
+  paintProgressStyles()
+  cover.addEventListener('change', () => {
+    app.setPref('coverStyle', cover.value)
+    paintProgressStyles()
+  })
   progress.addEventListener('change', () => app.setPref('progressStyle', progress.value))
 
   const langSelect = h('select', { class: 'select' }, LANGS.map(([code, label]) => h('option', { value: code, selected: (window.i18n?.lang || 'en') === code, text: label })))
@@ -159,6 +172,7 @@ export async function render() {
   cards.append(card(t('player.account.appearance'),
     settingRow(t('player.theme.palette'), t('player.theme.paletteHint'), palettePicker()),
     settingRow(t('player.theme.accent'), t('player.theme.accentHint'), accentPicker()),
+    settingRow(t('player.cover.title'), null, cover),
     settingRow(t('player.progress.title'), t('player.progress.hint'), progress),
     settingRow(t('player.account.language'), null, langSelect),
     settingRow(t('player.shortcuts.title'), null, h('button', { type: 'button', class: 'btn btn--outline btn--sm', text: t('player.shortcuts.show'), onclick: () => showShortcuts() }))))

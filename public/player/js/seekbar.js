@@ -8,9 +8,13 @@ import { h } from './dom.js'
 
 export const PROGRESS_STYLES = ['classic', 'bold', 'minimal', 'wave', 'ring', 'segments', 'dots', 'gradient', 'needle', 'ribbon']
 
+export function availableProgressStyles() {
+  return app.prefs.coverStyle === 'immersive' ? PROGRESS_STYLES.filter((style) => style !== 'ring') : PROGRESS_STYLES
+}
+
 export function progressStyle() {
   const s = app.prefs.progressStyle
-  return PROGRESS_STYLES.includes(s) ? s : 'classic'
+  return availableProgressStyles().includes(s) ? s : 'classic'
 }
 
 // ---- waveform data ---------------------------------------------------------------
@@ -189,7 +193,7 @@ export function seekBar({ big = false, label, onInput, onCommit }) {
   input.addEventListener('change', () => { dragging = false; onCommit?.(Number(input.value) / 1000) })
   input.addEventListener('pointerup', () => { setTimeout(() => { dragging = false }, 0) })
   new ResizeObserver(() => draw()).observe(canvas)
-  bus.on('prefs', ({ key }) => { if (key === 'progressStyle') applyStyle() })
+  bus.on('prefs', ({ key }) => { if (key === 'progressStyle' || key === 'coverStyle') applyStyle() })
   bus.on('theme', () => requestAnimationFrame(draw))
   applyStyle()
 

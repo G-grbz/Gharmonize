@@ -50,7 +50,7 @@ For guidance on unofficial downloads, impersonation, and reporting suspicious di
 
 ## Code signing policy
 
-**Windows signing status (v2.2.0): Windows builds do not yet carry a trusted Authenticode signature.** Test certificates are not used for public releases. Windows may show publisher/SmartScreen warnings or block execution under managed security policies. The GPG-signed checksum manifest is not a substitute for Authenticode signing.
+**Windows builds do not carry a trusted Authenticode signature.** Public releases never use test certificates. Windows may show a publisher or SmartScreen warning, and managed devices may block execution. The GPG-signed checksum manifest verifies downloads separately from Windows publisher trust.
 
 The signing roles, trusted-build requirements, artifact coverage, and verification process are documented in the [Gharmonize Code Signing Policy](CODE_SIGNING_POLICY.md). Runtime data handling and external network connections are documented in the [Privacy Policy](PRIVACY.md).
 
@@ -88,7 +88,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Release versions are also published with versioned tags such as `ghcr.io/g-grbz/gharmonize:1.3.8`, allowing deployments to pin a specific Gharmonize release instead of tracking `latest`.
+To pin a release, replace `latest` with the corresponding image tag from [GitHub Packages](https://github.com/G-grbz/Gharmonize/pkgs/container/gharmonize).
 
 **Local source build**
 
@@ -117,8 +117,9 @@ Full Docker setup, bind mounts, permissions, `MUSIC_DIR`, NVIDIA Container Toolk
 
 **▶️ [Try the live Gharmonize Player demo](https://g-grbz.github.io/demo/gharmonize/)** — runs in your browser with sample data and 30-second previews; downloads are simulated.
 
-- **Web Player** streams your library with playlists, queue management, favorites, synchronized lyrics and listening statistics.
-- **Android Client** supports offline listening, background playback, lock screen controls, an equalizer and separate Wi-Fi and mobile streaming quality. The `Gharmonize-Player-Client` APK is available on [GitHub Releases](https://github.com/G-grbz/Gharmonize/releases/latest).
+- **Web Player** streams your library with playlists, a searchable queue, favorites, synchronized lyrics and listening statistics. Choose an EQ preset for library tracks or switch to full-bleed artwork in Now Playing.
+- **Android Client** supports offline listening, background playback, lock screen controls and separate Wi-Fi and mobile streaming quality. Get the `Gharmonize-Player-Client` APK from [GitHub Releases](https://github.com/G-grbz/Gharmonize/releases/latest).
+- **Android audio settings** combine offline AutoEQ headphone profiles with a 10-band equalizer, parametric filters, ReplayGain and stereo crossfeed. [Inspect the signal path and configure a USB DAC](docs/PLAYER.md#android-audio-settings) to see which output is active and whether Android accepts a Bit-Perfect request.
 - **Android TV and Google TV** offer a remote-friendly interface with QR pairing from the Android phone app.
 - **Online discovery** lets you follow artists for release notifications, sync supported online playlists to your library and download supported tracks when your account has permission.
 

@@ -23,6 +23,7 @@ class PlayerController(private val context: Context) {
 
   var current by mutableStateOf<MediaItem?>(null); private set
   var isPlaying by mutableStateOf(false); private set
+  var showPause by mutableStateOf(false); private set
   var buffering by mutableStateOf(false); private set
   var shuffle by mutableStateOf(false); private set
   var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF); private set
@@ -44,7 +45,12 @@ class PlayerController(private val context: Context) {
       controller = c
       connected = true
       c.addListener(object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = sync()
+        override fun onEvents(player: Player, events: Player.Events) {
+          // Volume changes arrive every 50 ms in a fade. Do not rebuild
+          // the playlist for each tick.
+          if (events.size() == 1 && events.contains(Player.EVENT_VOLUME_CHANGED)) return
+          sync(events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED))
+        }
       })
       sync()
     }, MoreExecutors.directExecutor())
@@ -56,15 +62,16 @@ class PlayerController(private val context: Context) {
     connected = false
   }
 
-  private fun sync() {
+  private fun sync(updateQueue: Boolean = true) {
     val c = controller ?: return
     current = c.currentMediaItem
     isPlaying = c.isPlaying
+    showPause = c.shouldShowPause()
     buffering = c.playbackState == Player.STATE_BUFFERING
     shuffle = c.shuffleModeEnabled
     repeatMode = c.repeatMode
     index = c.currentMediaItemIndex
-    queue = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
+    if (updateQueue) queue = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
   }
 
   // ---- commands -----------------------------------------------------------------------
@@ -102,7 +109,10 @@ class PlayerController(private val context: Context) {
     c.addMediaItem(trackItem(track))
   }
 
-  fun toggle() { controller?.let { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } } }
+  private fun Player.shouldShowPause() = isPlaying || (playWhenReady &&
+    playbackState == Player.STATE_BUFFERING && playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE)
+
+  fun toggle() { controller?.let { if (it.shouldShowPause()) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } } }
   fun next() { controller?.seekToNextMediaItem() }
   fun previous() { controller?.seekToPrevious() }
   fun seekTo(ms: Long) { controller?.seekTo(ms) }

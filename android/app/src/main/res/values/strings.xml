@@ -292,9 +292,13 @@
   <string name="eq_loudness">Low volume listening</string>
   <string name="eq_custom">Custom</string>
   <string name="eq_auto_preamp">Automatic headroom</string>
-  <string name="eq_auto_preamp_hint">Lowers the level by the largest boost so the sound never distorts.</string>
+  <string name="eq_auto_preamp_hint">Offsets the largest band boost. The limiter softens peaks after both equalizers.</string>
   <string name="eq_preamp">Pre-amp: %1$s dB</string>
   <string name="eq_reset">Reset</string>
+  <string name="settings_cover">Cover style</string>
+  <string name="cover_classic">Classic</string>
+  <string name="cover_immersive">Full-bleed artwork</string>
+  <string name="now_playing_eq">EQ · %1$s</string>
   <string name="settings_progress">Progress bar style</string>
   <string name="settings_cover_volume">Volume arc on the cover</string>
   <string name="settings_cover_volume_hint">Slide your finger along the arc on the right of the cover to change the volume.</string>

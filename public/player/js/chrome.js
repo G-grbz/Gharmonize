@@ -5,6 +5,7 @@ import { app, bus, store } from './app.js'
 import { get, post, artworkUrl } from './api.js'
 import { h, append, t, icon, iconButton, setIcon, artwork, fmtTime, fmtRelative, clear, contextMenu, toast, toastError, plural } from './dom.js'
 import { itemArtwork } from './engine.js'
+import { EQ_PRESETS } from './equalizer.js'
 import { heartButton, createPlaylistFlow, trackMenu, onlineMenu, trackInfo, markCurrent, providerName, primaryArtist, artistLinks, averageColor, playCollection } from './components.js'
 import { applyTheme, currentTheme } from './theme.js'
 import { saveButton } from './playlistSave.js'
@@ -605,11 +606,22 @@ function sleepMenu(anchor) {
 
 // ---- queue & playlists lists (side panel and full-player sheet) ----------------------
 
-function renderQueueInto(body) {
+function renderQueueInto(body, filter = '') {
   const { queue, index } = app.player
   clear(body)
   const current = queue[index]
   if (!current) { body.append(h('p', { class: 'panel__empty', text: t('player.queue.empty') })); return }
+  if (filter.trim()) {
+    const fold = (value) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ı', 'i')
+    const needle = fold(filter.trim())
+    const matches = queue.slice(index)
+      .map((item, offset) => ({ item, index: index + offset }))
+      .filter(({ item }) => fold([item.title, item.artist, item.album].filter(Boolean).join(' ')).includes(needle))
+    body.append(matches.length
+      ? h('div', { class: 'queue-list' }, matches.slice(0, 200).map((row) => queueRow(row.item, row.index, row.index === index)))
+      : h('p', { class: 'panel__empty', text: t('player.queue.noMatches') }))
+    return
+  }
   // "+" saves the whole queue (library songs) as / into a playlist.
   const saveQueue = saveButton(() => {
     const ids = queue.slice(index).filter((i) => i.type === 'library').map((i) => i.id)
@@ -734,6 +746,28 @@ function wheelScrollsSideways(el) {
   return el
 }
 
+function renderNowPlayingInfo(body, { showArtwork = true } = {}) {
+  clear(body)
+  const item = app.player.current
+  if (!item) { body.append(h('p', { class: 'panel__empty', text: t('player.queue.empty') })); return }
+  append(body, [
+    h('div', { class: 'np-card' },
+      showArtwork && artwork(itemArtwork(item, 512), { alt: item.title, cls: 'np-card__art', seed: item.album || item.title }),
+      h('h3', { class: 'np-card__title', text: item.title }),
+      h('p', { class: 'np-card__artist' }, ...artistLinks(item)),
+      item.album ? h('p', { class: 'np-card__album' }, item.albumId ? h('a', { href: `#/album/${item.albumId}`, text: item.album }) : item.album) : null),
+    item.type === 'library'
+      ? h('dl', { class: 'info-grid info-grid--compact' },
+        item.codec ? [h('dt', { text: t('player.info.format') }), h('dd', { text: codecName(item.codec) })] : null,
+        item.bitrate ? [h('dt', { text: t('player.info.bitrate') }), h('dd', { text: `${Math.round(item.bitrate / 1000)} kbps` })] : null,
+        item.sampleRate ? [h('dt', { text: t('player.info.sampleRate') }), h('dd', { text: `${(item.sampleRate / 1000).toFixed(1)} kHz${item.bitDepth ? ` · ${item.bitDepth}-bit` : ''}` })] : null,
+        [h('dt', { text: t('player.info.streaming') }), h('dd', { text: t(`player.quality.${app.prefs.quality}`) })],
+        item.genre ? [h('dt', { text: t('player.info.genre') }), h('dd', { text: item.genre })] : null)
+      : h('p', { class: 'muted small', text: t('player.np.previewInfo', { provider: providerName(item.online?.provider) }) }),
+    item.type === 'library' ? h('div', { class: 'np-card__actions' },
+      h('button', { type: 'button', class: 'btn btn--outline btn--sm', text: t('player.menu.info'), onclick: async () => { try { trackInfo(await get(`/tracks/${item.id}`)) } catch (error) { toastError(error) } } })) : null])
+}
+
 function buildPanel() {
   const body = h('div', { class: 'panel__body' })
   const tabs = {}
@@ -750,41 +784,19 @@ function buildPanel() {
   const lyrics = new LyricsView()
   let tab = null
 
-  function renderInfo() {
-    clear(body)
-    const item = app.player.current
-    if (!item) { body.append(h('p', { class: 'panel__empty', text: t('player.queue.empty') })); return }
-    append(body, [
-      h('div', { class: 'np-card' },
-        artwork(itemArtwork(item, 512), { alt: item.title, cls: 'np-card__art', seed: item.album || item.title }),
-        h('h3', { class: 'np-card__title', text: item.title }),
-        h('p', { class: 'np-card__artist' }, ...artistLinks(item)),
-        item.album ? h('p', { class: 'np-card__album' }, item.albumId ? h('a', { href: `#/album/${item.albumId}`, text: item.album }) : item.album) : null),
-      item.type === 'library'
-        ? h('dl', { class: 'info-grid info-grid--compact' },
-          item.codec ? [h('dt', { text: t('player.info.format') }), h('dd', { text: codecName(item.codec) })] : null,
-          item.bitrate ? [h('dt', { text: t('player.info.bitrate') }), h('dd', { text: `${Math.round(item.bitrate / 1000)} kbps` })] : null,
-          item.sampleRate ? [h('dt', { text: t('player.info.sampleRate') }), h('dd', { text: `${(item.sampleRate / 1000).toFixed(1)} kHz${item.bitDepth ? ` · ${item.bitDepth}-bit` : ''}` })] : null,
-          [h('dt', { text: t('player.info.streaming') }), h('dd', { text: t(`player.quality.${app.prefs.quality}`) })],
-          item.genre ? [h('dt', { text: t('player.info.genre') }), h('dd', { text: item.genre })] : null)
-        : h('p', { class: 'muted small', text: t('player.np.previewInfo', { provider: providerName(item.online?.provider) }) }),
-      item.type === 'library' ? h('div', { class: 'np-card__actions' },
-        h('button', { type: 'button', class: 'btn btn--outline btn--sm', text: t('player.menu.info'), onclick: async () => { try { trackInfo(await get(`/tracks/${item.id}`)) } catch (error) { toastError(error) } } })) : null])
-  }
-
   function show(key) {
     tab = key
     for (const [k, btn] of Object.entries(tabs)) btn.classList.toggle('is-active', k === key)
     tabs[key]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     if (key === 'queue') renderQueueInto(body)
     else if (key === 'playlists') renderPlaylistsInto(body)
-    else if (key === 'info') renderInfo()
+    else if (key === 'info') renderNowPlayingInfo(body)
     else { clear(body); body.append(lyrics.el); lyrics.item = null; lyrics.load() }
   }
 
   bus.on('player:queue', () => { if (tab === 'queue' && panelTab()) renderQueueInto(body) })
   bus.on('playlists', () => { if (tab === 'playlists' && panelTab()) renderPlaylistsInto(body) })
-  bus.on('player:track', () => { if (tab === 'info' && panelTab()) renderInfo() })
+  bus.on('player:track', () => { if (tab === 'info' && panelTab()) renderNowPlayingInfo(body) })
   panelApi = { show }
   if (panelTab()) setTimeout(() => { show(panelTab()); bus.emit('panel', panelTab()) }, 0)
   return { el, show }
@@ -793,6 +805,8 @@ function buildPanel() {
 // ---- full-screen now playing -------------------------------------------------------------
 
 let fullApi = null
+const wideFullPlayer = window.matchMedia('(min-width: 1000px) and (min-height: 540px)')
+wideFullPlayer.addEventListener?.('change', () => fullApi?.syncLayout())
 
 export function openFull() {
   if (!app.player.current) return
@@ -802,6 +816,11 @@ export function openFull() {
 function buildFullPlayer() {
   const p = app.player
   const artBox = h('div', { class: 'np-full__art' })
+  const coverBlur = h('div', { class: 'np-full__cover-blur', 'aria-hidden': 'true' })
+  const coverFront = h('div', { class: 'np-full__cover-front' })
+  const coverLayer = h('div', { class: 'np-full__cover', hidden: true }, coverBlur, coverFront)
+  let cover = null
+  let coverSource = null
   const details = h('div', { class: 'np-full__details', hidden: true })
   const title = h('h2', { class: 'np-full__title' })
   const artist = h('span', { class: 'np-full__artist' })
@@ -835,91 +854,212 @@ function buildFullPlayer() {
   const shuffle = iconButton('shuffle', t('player.controls.shuffle'), () => p.toggleShuffle(), { cls: 'ctl ctl--toggle', size: 22 })
   const repeat = iconButton('repeat', t('player.controls.repeat'), () => p.cycleRepeat(), { cls: 'ctl ctl--toggle', size: 22 })
   const playBtn = iconButton('play', t('player.common.play'), () => p.toggle(), { cls: 'ctl-play ctl-play--xl', size: 30 })
+  function equalizerItems(item) {
+    const eq = p.equalizer
+    if (!eq.supported) return []
+    const label = (key) => t(`player.eq.${key}`)
+    if (item.type === 'preview') return [{
+      label: t('player.eq.status', { preset: label('off') }), title: t('player.eq.preview'), icon: 'chart', disabled: true
+    }]
+    return [{
+      label: t('player.eq.label', { preset: label(eq.preset) }), icon: 'chart',
+      submenu: () => EQ_PRESETS.map((key) => ({
+        label: label(key), checked: eq.preset === key,
+        run: () => {
+          if (p.current?.type !== 'library') return
+          eq.setPreset(key)
+          app.setPref('eqPreset', eq.preset)
+        }
+      }))
+    }]
+  }
+  async function openMore({ currentTarget: at }) {
+    const item = p.current
+    if (!item) return
+    const extraItems = equalizerItems(item)
+    if (item.type !== 'library') {
+      if (item.online) onlineMenu(item.online, at, { extraItems })
+      return
+    }
+    try {
+      const track = await get(`/tracks/${item.id}`)
+      if (root.classList.contains('is-open') && p.current?.uid === item.uid) trackMenu(track, at, { extraItems })
+    } catch (error) {
+      if (!root.classList.contains('is-open') || p.current?.uid !== item.uid) return
+      if (extraItems.length) contextMenu(extraItems, at)
+      else toastError(error)
+    }
+  }
   let mode = 'art'
-  const lyricsToggle = h('button', { type: 'button', class: 'np-full__tab', onclick: () => setMode(mode === 'lyrics' ? 'art' : 'lyrics') }, icon('lyrics', { size: 20 }), h('span', { text: t('player.panel.lyrics') }))
+  const lyricsToggle = h('button', { type: 'button', class: 'np-full__tab', onclick: () => {
+    if (wideFullPlayer.matches) openSheet('lyrics')
+    else setMode(mode === 'lyrics' ? 'art' : 'lyrics')
+  } }, icon('lyrics', { size: 20 }), h('span', { text: t('player.panel.lyrics') }))
   const lyricsTop = h('button', { type: 'button', class: 'np-full__tab np-full__tab--top', onclick: () => setMode('art') }, icon('lyrics', { size: 20 }), h('span', { text: t('player.panel.lyrics') }))
   const queueBtn = iconButton('queue', t('player.panel.queue'), () => toggleSheet('queue'), { cls: 'ctl', size: 22 })
   const playlistBtn = iconButton('playlist', t('player.panel.playlists'), () => toggleSheet('playlists'), { cls: 'ctl', size: 22 })
-  // Queue / playlists sheet: slides up over the player (swipe or scroll up).
-  const sheetBody = h('div', { class: 'np-sheet__body' })
+  const sheetBody = h('div', { class: 'np-sheet__body', id: 'npFullPanel', role: 'tabpanel' })
   const sheetTabs = {}
   const sheetTabBar = wheelScrollsSideways(h('div', { class: 'panel__tabs', role: 'tablist' }))
-  for (const key of ['queue', 'playlists']) {
-    const btn = h('button', { type: 'button', class: 'panel__tab', role: 'tab', text: t(`player.panel.${key}`) })
+  for (const key of ['queue', 'playlists', 'lyrics', 'info']) {
+    const btn = h('button', {
+      type: 'button', class: 'panel__tab', id: `npFullTab-${key}`, role: 'tab',
+      'aria-controls': sheetBody.id, text: t(`player.panel.${key}`)
+    })
     btn.addEventListener('click', () => openSheet(key))
     sheetTabs[key] = btn
     sheetTabBar.append(btn)
   }
-  const sheet = h('div', { class: 'np-sheet', 'aria-hidden': 'true', inert: true },
+  sheetTabBar.addEventListener('keydown', (event) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const visible = Object.values(sheetTabs).filter((btn) => !btn.hidden)
+    const index = visible.indexOf(event.target)
+    if (index < 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    const next = visible[(index + step + visible.length) % visible.length]
+    next.click()
+    next.focus()
+  })
+  const queueSearch = h('input', {
+    class: 'np-sheet__search', type: 'search', placeholder: t('player.queue.search'),
+    'aria-label': t('player.queue.search')
+  })
+  const queueCount = h('span', { class: 'np-sheet__count' })
+  const queueFilter = h('div', { class: 'np-sheet__filter', hidden: true },
+    icon('search', { size: 18 }), queueSearch, queueCount)
+  queueSearch.addEventListener('input', () => {
+    sheetBody.scrollTop = 0
+    paintSheet('queue')
+  })
+  const sheet = h('aside', { class: 'np-sheet', 'aria-hidden': 'true', inert: true },
     h('div', { class: 'np-sheet__grip', 'aria-hidden': 'true' }),
     h('div', { class: 'np-sheet__head' }, sheetTabBar, iconButton('close', t('player.common.close'), () => closeSheet(), { cls: 'ctl', size: 20 })),
-    sheetBody)
+    queueFilter, sheetBody)
   const hint = h('button', { type: 'button', class: 'np-full__hint', onclick: () => openSheet('queue') }, icon('chevU', { size: 16 }), h('span', { text: t('player.np.sheetHint') }))
+  const meta = h('div', { class: 'np-full__meta' }, h('div', { class: 'np-full__side' }, queueBtn, playlistBtn), h('div', { class: 'np-full__titles' }, title, artist, details), heartSlot)
+  const transport = h('div', { class: 'np-full__controls' },
+    iconButton('prev', t('player.controls.previous'), () => p.prev(), { cls: 'ctl ctl--round ctl--md', size: 24 }),
+    playBtn,
+    iconButton('next', t('player.controls.next'), () => p.next(), { cls: 'ctl ctl--round ctl--md', size: 24 }))
+  const extra = h('div', { class: 'np-full__extra' }, lyricsWave(), shuffle, lyricsToggle, repeat)
+  const content = h('div', { class: 'np-full__content' },
+    coverLayer, lyricsTop, stage, meta, h('div', { class: 'np-full__progress' }, pos, seek.el, dur),
+    transport, volumeRow, hint, extra)
   const root = h('div', { class: 'np-full', id: 'npFull', hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-label': t('player.np.title') },
     h('div', { class: 'np-full__inner' },
       h('div', { class: 'np-full__top' },
         iconButton('chevD', t('player.common.close'), () => close(), { cls: 'ctl ctl--round', size: 24 }),
         h('div', { class: 'np-full__heading' }, h('b', { text: t('player.np.title') }), h('span', { class: 'np-full__context' })),
-        iconButton('more', t('player.common.more'), (e) => {
-          // The button itself: the event's currentTarget is gone after the request.
-          const at = e.currentTarget || e
-          const item = p.current
-          if (item?.type === 'library') get(`/tracks/${item.id}`).then((tr) => trackMenu(tr, at)).catch(toastError)
-          else if (item?.online) onlineMenu(item.online, at)
-        }, { cls: 'ctl ctl--round', size: 22 })),
-      lyricsTop,
-      stage,
-      h('div', { class: 'np-full__meta' }, h('div', { class: 'np-full__side' }, queueBtn, playlistBtn), h('div', { class: 'np-full__titles' }, title, artist, details), heartSlot),
-      h('div', { class: 'np-full__progress' }, pos, seek.el, dur),
-      h('div', { class: 'np-full__controls' },
-        iconButton('prev', t('player.controls.previous'), () => p.prev(), { cls: 'ctl ctl--round ctl--md', size: 24 }),
-        playBtn,
-        iconButton('next', t('player.controls.next'), () => p.next(), { cls: 'ctl ctl--round ctl--md', size: 24 })),
-      volumeRow,
-      hint,
-      h('div', { class: 'np-full__extra' }, lyricsWave(), shuffle, lyricsToggle, repeat),
+        iconButton('more', t('player.common.more'), openMore, { cls: 'ctl ctl--round', size: 22 })),
+      content,
       sheet))
   document.body.append(root)
-  stage.append(artWrap)
 
   let sheetTab = null
-  function paintSheet() {
-    if (sheetTab === 'queue') renderQueueInto(sheetBody)
-    else if (sheetTab === 'playlists') renderPlaylistsInto(sheetBody)
+  let desktopTab = 'queue'
+  const activeTab = () => wideFullPlayer.matches ? desktopTab : sheetTab
+  function paintSheet(key = activeTab()) {
+    if (key === 'queue') {
+      queueCount.textContent = plural(Math.max(0, p.queue.length - Math.max(p.index, 0)), 'player.count.track', 'player.count.tracks')
+      renderQueueInto(sheetBody, wideFullPlayer.matches ? queueSearch.value : '')
+    }
+    else if (key === 'playlists') renderPlaylistsInto(sheetBody)
+    else if (key === 'info') renderNowPlayingInfo(sheetBody, { showArtwork: false })
+    else if (key === 'lyrics') {
+      if (lyrics.el.parentNode !== sheetBody) sheetBody.replaceChildren(lyrics.el)
+      lyrics.load()
+    }
+  }
+  function syncSheet() {
+    const wide = wideFullPlayer.matches
+    const active = activeTab()
+    for (const [key, btn] of Object.entries(sheetTabs)) {
+      btn.hidden = !wide && (key === 'lyrics' || key === 'info')
+      btn.classList.toggle('is-active', key === active)
+      btn.tabIndex = key === active ? 0 : -1
+      btn.setAttribute('aria-selected', String(key === active))
+    }
+    root.classList.toggle('is-sheet', Boolean(sheetTab) && !wide)
+    sheet.inert = !active
+    sheet.setAttribute('aria-hidden', String(!active))
+    queueFilter.hidden = !wide || active !== 'queue'
+    sheetBody.classList.toggle('shows-lyrics', active === 'lyrics')
+    if (active) sheetBody.setAttribute('aria-labelledby', sheetTabs[active].id)
+    if (active && !root.hidden) paintSheet(active)
   }
   function openSheet(key) {
-    sheetTab = key
-    for (const [k, btn] of Object.entries(sheetTabs)) btn.classList.toggle('is-active', k === key)
-    paintSheet()
-    root.classList.add('is-sheet')
-    sheet.inert = false
-    sheet.setAttribute('aria-hidden', 'false')
+    if (wideFullPlayer.matches) desktopTab = key
+    else sheetTab = key
+    syncSheet()
+    sheetBody.scrollTop = 0
+    lyricsToggle.setAttribute('aria-pressed', String(wideFullPlayer.matches ? desktopTab === 'lyrics' : mode === 'lyrics'))
   }
   function closeSheet() {
     if (!sheetTab) return
     sheetTab = null
-    root.classList.remove('is-sheet')
-    sheet.inert = true
-    sheet.setAttribute('aria-hidden', 'true')
+    syncSheet()
   }
   function toggleSheet(key) { if (sheetTab === key) closeSheet(); else openSheet(key) }
-  bus.on('player:queue', () => { if (sheetTab === 'queue' && !root.hidden) paintSheet() })
-  bus.on('playlists', () => { if (sheetTab === 'playlists' && !root.hidden) paintSheet() })
+  bus.on('player:queue', () => { if (activeTab() === 'queue' && !root.hidden) paintSheet() })
+  bus.on('playlists', () => { if (activeTab() === 'playlists' && !root.hidden) paintSheet() })
 
   function setMode(next) {
     mode = next
-    root.classList.toggle('is-lyrics', mode === 'lyrics')
-    lyricsToggle.setAttribute('aria-pressed', String(mode === 'lyrics'))
-    clear(stage)
-    if (mode === 'lyrics') { stage.append(lyrics.el); lyrics.item = null; lyrics.load() } else stage.append(artWrap)
+    const wide = wideFullPlayer.matches
+    const lyricsOnStage = !wide && mode === 'lyrics'
+    root.classList.toggle('is-lyrics', lyricsOnStage)
+    lyricsToggle.setAttribute('aria-pressed', String(wide ? desktopTab === 'lyrics' : lyricsOnStage))
+    const content = lyricsOnStage ? lyrics.el : artWrap
+    if (stage.firstChild !== content) stage.replaceChildren(content)
+    if (lyricsOnStage && !root.hidden) lyrics.load()
+    applyCover()
     applyRing()
   }
-  function applyRing() {
-    const on = progressStyle() === 'ring' && mode !== 'lyrics'
-    root.classList.toggle('is-ring', on)
-    ring.setActive(on && mode !== 'lyrics' && !root.hidden)
+  function syncLayout() {
+    const wide = wideFullPlayer.matches
+    if (!root.hidden && wide !== root.classList.contains('is-wide')) {
+      if (wide) desktopTab = sheetTab || (mode === 'lyrics' ? 'lyrics' : desktopTab)
+      mode = !wide && desktopTab === 'lyrics' ? 'lyrics' : 'art'
+      sheetTab = null
+    }
+    root.classList.toggle('is-wide', wide)
+    if (wide && heartSlot.parentNode !== transport) {
+      transport.prepend(heartSlot, shuffle)
+      transport.append(repeat, volumeRow)
+      root.prepend(coverLayer)
+    } else if (!wide && heartSlot.parentNode !== meta) {
+      meta.append(heartSlot)
+      extra.insertBefore(shuffle, lyricsToggle)
+      extra.append(repeat)
+      content.insertBefore(volumeRow, hint)
+      content.prepend(coverLayer)
+    }
+    setMode(mode)
+    syncSheet()
   }
-  bus.on('prefs', ({ key }) => { if (key === 'progressStyle') applyRing() })
+  function applyCover() {
+    const wide = wideFullPlayer.matches
+    const immersive = app.prefs.coverStyle === 'immersive' && !root.classList.contains('is-lyrics')
+    const backdrop = wide || immersive
+    coverLayer.hidden = !backdrop
+    root.classList.toggle('has-immersive-cover', immersive)
+    if (cover) {
+      const target = immersive && !wide ? coverFront : artBox
+      if (cover.parentNode !== target) target.append(cover)
+      if (backdrop && !coverBlur.firstChild) coverBlur.append(artwork(coverSource, { lazy: false }))
+    }
+  }
+  function applyRing() {
+    const on = progressStyle() === 'ring' && !root.classList.contains('is-lyrics')
+    root.classList.toggle('is-ring', on)
+    ring.setActive(on && !root.hidden)
+  }
+  bus.on('prefs', ({ key }) => {
+    if (key === 'coverStyle') applyCover()
+    if (key === 'progressStyle' || key === 'coverStyle') applyRing()
+  })
   bus.on('player:volume', () => { ring.update(); paintVolume() })
 
   function paintDetails(item) {
@@ -934,8 +1074,11 @@ function buildFullPlayer() {
     const request = ++detailRequest
     if (!item) { close(); return }
     seek.setItem(item)
-    clear(artBox)
-    artBox.append(artwork(itemArtwork(item, 1024), { alt: item.title, seed: item.album || item.title, lazy: false }))
+    cover?.remove()
+    clear(coverBlur)
+    coverSource = itemArtwork(item, 1024)
+    cover = artwork(coverSource, { alt: item.title, seed: item.album || item.title, lazy: false })
+    applyCover()
     title.textContent = item.title
     paintDetails(item)
     if (item.type === 'library' && (!item.genre || !item.year || !item.album)) {
@@ -948,7 +1091,7 @@ function buildFullPlayer() {
     root.querySelector('.np-full__context').textContent = p.context?.label || ''
     clear(heartSlot)
     if (item.type === 'library') heartSlot.append(heartButton('track', item.id, item.favorite, { size: 26 }))
-    if (mode === 'lyrics') lyrics.load(item)
+    if (activeTab() === 'info') paintSheet()
   }
 
   let returnFocus = null
@@ -956,6 +1099,7 @@ function buildFullPlayer() {
     returnFocus = document.activeElement
     root.hidden = false
     document.body.classList.add('np-open')
+    syncLayout()
     paint(p.current)
     paintVolume()
     setIcon(playBtn, p.playing ? 'pause' : 'play', 30)
@@ -985,7 +1129,8 @@ function buildFullPlayer() {
   root.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.stopPropagation(); if (sheetTab) closeSheet(); else close() }
     if (e.key !== 'Tab') return
-    const buttons = [...root.querySelectorAll('button, a[href], input')].filter((el) => el.offsetParent !== null)
+    const buttons = [...root.querySelectorAll('button, a[href], input, select')]
+      .filter((el) => el.offsetParent !== null && el.tabIndex >= 0 && !el.disabled && !el.closest('[inert]'))
     const first = buttons[0], last = buttons.at(-1)
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus() }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus() }
@@ -994,8 +1139,9 @@ function buildFullPlayer() {
   // player), swipe left / right changes the song.
   let start = null
   root.addEventListener('touchstart', (e) => {
+    if (wideFullPlayer.matches) return
     const inSheet = Boolean(e.target.closest('.np-sheet'))
-    start = (!inSheet && e.target.closest('.lyrics, input')) || ring.owns(e.target, e.touches[0].clientX, e.touches[0].clientY) ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, inSheet, atTop: sheetBody.scrollTop <= 0 }
+    start = (!inSheet && e.target.closest('.lyrics, input, select')) || ring.owns(e.target, e.touches[0].clientX, e.touches[0].clientY) ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, inSheet, atTop: sheetBody.scrollTop <= 0 }
   }, { passive: true })
   root.addEventListener('touchend', (e) => {
     if (!start) return
@@ -1012,7 +1158,7 @@ function buildFullPlayer() {
   // at the top of the sheet closes it again.
   let drag = null
   root.addEventListener('pointerdown', (e) => {
-    drag = e.pointerType === 'mouse' && e.button === 0 && !ring.dragging && !e.target.closest('button, a, input, .np-sheet, .lyrics') ? e.clientY : null
+    drag = !wideFullPlayer.matches && e.pointerType === 'mouse' && e.button === 0 && !ring.dragging && !e.target.closest('button, a, input, select, .np-sheet, .lyrics') ? e.clientY : null
   })
   root.addEventListener('pointerup', (e) => {
     if (drag !== null && e.clientY - drag < -80) openSheet('queue')
@@ -1021,6 +1167,7 @@ function buildFullPlayer() {
   let wheel = 0
   let wheelTimer = null
   root.addEventListener('wheel', (e) => {
+    if (wideFullPlayer.matches) return
     const inSheet = Boolean(e.target.closest('.np-sheet'))
     if (!inSheet && e.target.closest('.lyrics')) return
     if (inSheet && (e.deltaY > 0 || sheetBody.scrollTop > 0)) { wheel = 0; return }
@@ -1055,7 +1202,8 @@ function buildFullPlayer() {
     repeat.classList.toggle('is-on', r !== 'off')
     repeat.classList.toggle('is-one', r === 'one')
   })
-  fullApi = { open, close }
+  fullApi = { open, close, syncLayout }
+  syncLayout()
 }
 
 // ---- mobile nav --------------------------------------------------------------------------------

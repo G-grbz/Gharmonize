@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -64,6 +65,8 @@ private val PRESET_LABELS = mapOf(
   "custom" to R.string.eq_custom,
 )
 
+internal fun eqPresetLabel(id: String): Int = PRESET_LABELS[id] ?: R.string.eq_custom
+
 private fun freqLabel(hz: Float): String = if (hz >= 1000) "${(hz / 1000).let { if (it % 1f == 0f) it.toInt().toString() else it.toString() }}k" else hz.toInt().toString()
 
 private fun dbLabel(db: Float): String = (if (db > 0) "+" else "") + (if (db % 1f == 0f) db.toInt().toString() else "%.1f".format(db))
@@ -72,8 +75,10 @@ private fun dbLabel(db: Float): String = (if (db > 0) "+" else "") + (if (db % 1
 @Composable
 fun EqualizerScreen(state: AppState) {
   val prefs = state.app.prefs
-  var params by remember { mutableStateOf(AudioEq.params) }
-  var preset by remember { mutableStateOf(AudioEq.preset) }
+  val usb by state.app.usbAudio.state.collectAsState()
+  var advanced by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+  var params by remember(usb.profileKey, usb.remembered) { mutableStateOf(AudioEq.params) }
+  var preset by remember(usb.profileKey, usb.remembered) { mutableStateOf(AudioEq.preset) }
   fun save(next: AudioEq.Params, presetId: String = preset) {
     AudioEq.update(prefs, next, presetId)
     params = AudioEq.params
@@ -86,6 +91,19 @@ fun EqualizerScreen(state: AppState) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = { state.back() }) { Icon(FluentIcons.KeyboardArrowDown, stringResource(R.string.close), modifier = Modifier.rotate(90f)) }
       Text(stringResource(R.string.equalizer), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    }
+    AudioSettings(state, usb, p, preset)
+    if (usb.bypass) return@Column
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      FilterChip(!advanced, { advanced = false }, { Text(stringResource(R.string.audio_basic)) })
+      FilterChip(advanced, { advanced = true }, { Text(stringResource(R.string.audio_advanced)) })
+    }
+    if (advanced) {
+      androidx.compose.runtime.key(usb.profileKey, usb.remembered) { AdvancedAudio(state, usb, params) }
+      return@Column
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(stringResource(R.string.eq_graphic), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
       Switch(checked = enabled, onCheckedChange = { save(AudioEq.Params(it, p.gains, p.autoPreamp, p.manualPreampDb)) })
     }
     Text(stringResource(R.string.eq_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -96,7 +114,7 @@ fun EqualizerScreen(state: AppState) {
         FilterChip(
           selected = preset == id,
           onClick = { save(AudioEq.Params(true, gains.copyOf(), p.autoPreamp, p.manualPreampDb), id) },
-          label = { Text(stringResource(PRESET_LABELS[id] ?: R.string.eq_custom)) },
+          label = { Text(stringResource(eqPresetLabel(id))) },
         )
       }
       if (preset == "custom") FilterChip(selected = true, onClick = {}, label = { Text(stringResource(R.string.eq_custom)) })

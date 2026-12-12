@@ -40,8 +40,9 @@ Full guide: [YTLIVE.md](YTLIVE.md)
 
 ## Gharmonize Player
 
-* Stream your personal music library in a browser with playlists, queue management, favorites, synchronized lyrics, and listening statistics.
-* Listen offline on Android by saving albums, playlists, and mixes to your phone. The Android client also supports background playback, lock screen controls, an equalizer, and separate Wi-Fi and mobile streaming quality.
+* Search the playback queue, follow synchronized lyrics and choose an EQ preset for library tracks in the Web Player. Switch between classic and full-bleed artwork on the web and Android.
+* Save albums, playlists and mixes for offline listening on Android. Control background playback from the lock screen and choose separate streaming quality settings for Wi-Fi and mobile data.
+* Tune each Android output with offline AutoEQ profiles, a 10-band equalizer, parametric EQ, ReplayGain and crossfeed. [View the signal path](PLAYER.md#android-audio-settings) and check USB DAC capabilities.
 * Play music on Android TV and Google TV with a remote-friendly interface. Use the Android phone app to scan the TV's pairing QR code.
 * Discover music through enabled providers, follow artists to receive new-release notifications, and sync supported online playlists to your library. Accounts with download permission can add supported tracks through Gharmonize's download engine.
 * Administrators can configure music libraries, scan folders, manage access, and use library health tools to find and repair issues. Player supports home network access and can connect remotely through Tailscale or Cloudflare Tunnel.

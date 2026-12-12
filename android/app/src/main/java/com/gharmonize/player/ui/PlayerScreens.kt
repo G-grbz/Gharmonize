@@ -1,5 +1,8 @@
 package com.gharmonize.player.ui
 
+import android.app.Activity
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -16,7 +19,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawBehind
@@ -61,6 +67,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -71,10 +78,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.media3.common.Player
 import com.gharmonize.player.R
 import com.gharmonize.player.data.Lyrics
@@ -184,7 +200,7 @@ private fun GradientPlayButton(playing: Boolean, size: Int, onClick: () -> Unit)
       .clip(CircleShape).background(Brush.linearGradient(LocalAccent.current.gradient)).clickable(onClick = onClick),
     contentAlignment = Alignment.Center,
   ) {
-    Icon(if (playing) FluentIcons.Pause else FluentIcons.PlayArrow, stringResource(R.string.play), tint = Color.White, modifier = Modifier.size((size * 0.45).dp))
+    Icon(if (playing) FluentIcons.Pause else FluentIcons.PlayArrow, stringResource(if (playing) R.string.audio_pause else R.string.play), tint = Color.White, modifier = Modifier.size((size * 0.45).dp))
   }
 }
 
@@ -220,7 +236,7 @@ fun MiniPlayer(state: AppState) {
           Icon(FluentIcons.SkipPrevious, stringResource(R.string.previous), modifier = Modifier.size(22.dp))
         }
         Box(Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(LocalAccent.current.gradient)).clickable { state.player.toggle() }, contentAlignment = Alignment.Center) {
-          Icon(if (state.player.isPlaying) FluentIcons.Pause else FluentIcons.PlayArrow, stringResource(R.string.play), tint = Color.White, modifier = Modifier.size(26.dp))
+          Icon(if (state.player.showPause) FluentIcons.Pause else FluentIcons.PlayArrow, stringResource(if (state.player.showPause) R.string.audio_pause else R.string.play), tint = Color.White, modifier = Modifier.size(26.dp))
         }
         IconButton(onClick = { state.player.next() }, modifier = Modifier.size(40.dp)) {
           Icon(FluentIcons.SkipNext, stringResource(R.string.next), modifier = Modifier.size(22.dp))
@@ -279,7 +295,13 @@ fun NowPlayingScreen(state: AppState) {
     else setMusicVolume(volumeBeforeMute.takeIf { it > 0f } ?: 0.5f)
   }
   val prefs = state.app.prefs
-  val style = prefs.progressStyle.takeIf { it in PROGRESS_STYLES } ?: "ring"
+  val immersiveCover = prefs.coverStyle == "immersive"
+  val showLyrics = mode == 1
+  val immersive = immersiveCover && !showLyrics
+  val style = effectiveProgressStyle(prefs.progressStyle, immersiveCover)
+  val accent = LocalAccent.current
+  val audioLabel = audioSummary(state)
+  val eqEnabled = audioLabel.isNotEmpty()
   val fraction = if (dragging) dragValue else if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
   val bins by androidx.compose.runtime.produceState<FloatArray?>(null, trackId, style) {
     value = if (style in listOf("wave", "ribbon") && trackId != null && !isPreview) state.waveform(trackId) else null
@@ -288,33 +310,59 @@ fun NowPlayingScreen(state: AppState) {
   val seekCommit: (Float) -> Unit = { player.seekTo((it * dur).toLong()); dragging = false }
 
   Box(
-    Modifier.fillMaxSize().background(Brush.linearGradient(LocalAccent.current.backdrop))
-      .statusBarsPadding().navigationBarsPadding().padding(12.dp),
+    Modifier.fillMaxSize().background(Brush.linearGradient(accent.backdrop)),
     contentAlignment = Alignment.Center,
   ) {
+    if (immersiveCover) ImmersiveArtwork(artRef, accent, Modifier.lyricsArtwork(showLyrics))
+    if (immersive) {
+      val window = (LocalContext.current as? Activity)?.window
+      DisposableEffect(window) {
+        val insets = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val lightStatus = insets?.isAppearanceLightStatusBars
+        val lightNavigation = insets?.isAppearanceLightNavigationBars
+        insets?.isAppearanceLightStatusBars = false
+        insets?.isAppearanceLightNavigationBars = false
+        onDispose {
+          if (lightStatus != null) insets.isAppearanceLightStatusBars = lightStatus
+          if (lightNavigation != null) insets.isAppearanceLightNavigationBars = lightNavigation
+        }
+      }
+    }
     Column(
-      Modifier.widthIn(max = 500.dp).fillMaxSize().clip(RoundedCornerShape(28.dp))
-        .background(Brush.linearGradient(LocalAccent.current.glass))
-        .border(1.dp, white.copy(alpha = 0.32f), RoundedCornerShape(28.dp))
+      Modifier.statusBarsPadding().navigationBarsPadding().padding(if (immersive) 0.dp else 12.dp)
+        .widthIn(max = 500.dp).fillMaxSize()
+        .then(if (immersive) Modifier else Modifier.clip(RoundedCornerShape(28.dp))
+          .background(Brush.linearGradient(accent.glass))
+          .border(1.dp, white.copy(alpha = 0.32f), RoundedCornerShape(28.dp)))
         .playerSwipes(onUp = { openSheet(0) }, onNext = { player.next() }, onPrevious = { player.previous() })
         .padding(horizontal = 20.dp),
     ) {
       Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(FluentIcons.KeyboardArrowDown, stringResource(R.string.close), 44) { state.back() }
         Spacer(Modifier.width(8.dp))
-        RoundButton(FluentIcons.Equalizer, stringResource(R.string.equalizer), 44, tint = if (com.gharmonize.player.playback.AudioEq.params.enabled) LocalAccent.current.onDarkTint else white) { state.navigate(Route.Equalizer) }
+        RoundButton(FluentIcons.Equalizer, stringResource(R.string.equalizer), 44, tint = if (eqEnabled) accent.onDarkTint else white) { state.navigate(Route.Equalizer) }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
           Text(stringResource(if (mode == 1) R.string.lyrics else R.string.now_playing), color = white, fontWeight = FontWeight.Bold)
+          if (eqEnabled) Text(
+            audioLabel,
+            color = accent.onDarkTint, style = MaterialTheme.typography.labelSmall,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+          )
         }
         RoundButton(FluentIcons.QueueMusic, stringResource(R.string.queue), 44) { openSheet(0) }
         Spacer(Modifier.width(8.dp))
         RoundButton(FluentIcons.Playlist, stringResource(R.string.playlists), 44) { openSheet(1) }
       }
       Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-        when (mode) {
-          1 -> LyricsView(state, trackId, isPreview, pos)
-          else -> CoverDial(artRef, fraction, ring = style == "ring", volumeArc = prefs.coverVolume && style == "ring", volume = musicVolume, onVolume = setMusicVolume, onSeekDrag = seekDrag, onSeekCommit = seekCommit, onToggleMute = toggleMute)
+        if (!immersiveCover) {
+          val ring = !showLyrics && style == "ring"
+          CoverDial(
+            artRef, fraction, ring = ring, volumeArc = prefs.coverVolume && ring, volume = musicVolume,
+            onVolume = setMusicVolume, onSeekDrag = seekDrag, onSeekCommit = seekCommit,
+            onToggleMute = toggleMute, modifier = Modifier.lyricsArtwork(showLyrics),
+          )
         }
+        if (showLyrics) LyricsView(state, trackId, isPreview, pos)
       }
       if (mode == 0) Row(Modifier.fillMaxWidth().clickable { openSheet(0) }.padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Icon(FluentIcons.KeyboardArrowDown, null, tint = dim, modifier = Modifier.size(16.dp).rotate(180f))
@@ -360,14 +408,14 @@ fun NowPlayingScreen(state: AppState) {
           value = fraction,
           onValueChange = seekDrag,
           onValueChangeFinished = { seekCommit(dragValue) },
-          colors = SliderDefaults.colors(thumbColor = white, activeTrackColor = Color(0xFF8B9CF8), inactiveTrackColor = white.copy(alpha = 0.25f)),
+          colors = SliderDefaults.colors(thumbColor = white, activeTrackColor = if (immersive) accent.onDarkTint else Color(0xFF8B9CF8), inactiveTrackColor = white.copy(alpha = 0.25f)),
           modifier = Modifier.weight(1f),
         )
         Text(fmtTime(dur / 1000.0), color = dim, style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(40.dp), textAlign = TextAlign.Center)
       }
       Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(FluentIcons.SkipPrevious, stringResource(R.string.previous), 50) { player.previous() }
-        GradientPlayButton(player.isPlaying, 76) { player.toggle() }
+        GradientPlayButton(player.showPause, 76) { player.toggle() }
         RoundButton(FluentIcons.SkipNext, stringResource(R.string.next), 50) { player.next() }
       }
       // The ring style has its own volume arc beside the cover.
@@ -407,6 +455,52 @@ fun NowPlayingScreen(state: AppState) {
         }
       }
     }
+  }
+}
+
+private fun Modifier.lyricsArtwork(showLyrics: Boolean): Modifier =
+  if (showLyrics) blur(14.dp).alpha(0.40f) else this
+
+@Composable
+private fun ImmersiveArtwork(artRef: String?, accent: AccentColors, modifier: Modifier = Modifier) {
+  val (bitmap, missing) = rememberArtworkImage(artRef, 1024)
+  val background = remember(bitmap) {
+    // The low-resolution layer also softens the image on Android versions
+    // before RenderEffect blur is available.
+    bitmap?.let { Bitmap.createScaledBitmap(it, 24, 24, true).asImageBitmap() }
+  }
+  val shade = Color(0xFF04070F)
+  BoxWithConstraints(modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.TopCenter) {
+    if (background != null) Image(
+      background, contentDescription = null, contentScale = ContentScale.FillBounds,
+      modifier = Modifier.matchParentSize().graphicsLayer { scaleX = 1.18f; scaleY = 1.12f }.blur(26.dp),
+    )
+    val width = minOf(maxWidth, 580.dp)
+    Box(
+      Modifier.width(width).height(maxOf(width, maxHeight * 0.70f))
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+          drawContent()
+          val fade = Brush.verticalGradient(
+            0f to Color.White, 0.43f to Color.White, 0.72f to Color.White.copy(alpha = 0.55f), 1f to Color.Transparent,
+          )
+          drawRect(fade, blendMode = BlendMode.DstIn)
+        },
+    ) {
+      if (bitmap != null) Image(
+        bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
+        alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize(),
+      ) else if (missing) Image(
+        painterResource(R.drawable.no_cover), contentDescription = null, contentScale = ContentScale.Crop,
+        alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize(),
+      )
+    }
+    Box(
+      Modifier.matchParentSize()
+        .background(Brush.linearGradient(accent.gradient.mapIndexed { index, color -> color.copy(alpha = if (index == 0) 0.09f else 0.15f) }))
+        .background(Brush.verticalGradient(0f to shade.copy(alpha = 0.58f), 0.26f to shade.copy(alpha = 0.10f),
+          0.59f to shade.copy(alpha = 0.34f), 1f to shade.copy(alpha = 0.55f))),
+    )
   }
 }
 
