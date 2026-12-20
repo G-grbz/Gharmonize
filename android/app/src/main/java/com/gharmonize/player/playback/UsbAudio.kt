@@ -94,10 +94,12 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
     Runtime.getRuntime().availableProcessors() >= 2
   private val current = MutableStateFlow(UsbState(hrtfBudget = budget))
   val state = current.asStateFlow()
-  internal val stream = PlaybackStream().apply {
+  // Belongs to the main player and changes with it at a crossfade.
+  @Volatile internal var stream = PlaybackStream().apply {
     hrtfBudget = budget
     confirmedRoute = { current.value.let { if (it.confirmedHeadphones) it.routed?.id ?: 0 else 0 } }
   }
+    private set
 
   fun confirmHeadphones(enabled: Boolean) {
     val s = current.value
@@ -135,6 +137,24 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
     main.addListener(this)
     manager.registerAudioDeviceCallback(this, handler)
     refresh()
+  }
+
+  /** A crossfade made another, already playing player the main one. */
+  internal fun promote(next: ExoPlayer, nextStream: PlaybackStream, nextTrack: AudioTrack?, pcm: OutputPcm?) {
+    player?.removeAnalyticsListener(this)
+    player?.removeListener(this)
+    nextStream.metering = stream.metering
+    stream.metering = false
+    stream = nextStream
+    player = next
+    next.addAnalyticsListener(this)
+    next.addListener(this)
+    current.value = current.value.copy(source = nextStream.info, output = pcm ?: current.value.output)
+    // Its route is known already. Clearing it would restart headphone effects.
+    runCatching { track?.removeOnRoutingChangedListener(routingListener) }
+    track = nextTrack
+    runCatching { nextTrack?.addOnRoutingChangedListener(routingListener, handler) }
+    refreshRoute()
   }
 
   fun detach() {
@@ -220,9 +240,10 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
   }
 
   private fun observeRoute(device: AudioDeviceInfo?) {
-    if (device == null || current.value.routed?.id == device.id) return
+    if (device == null) return
     stream.routeId = device.id
     stream.headphones = headphoneRoute(device.type)
+    if (current.value.routed?.id == device.id) return
     val old = current.value
     val known = needsHeadphoneConfirmation(device.type) && prefs.isHeadphones(identity(device))
     current.value = old.copy(routed = device, confirmedRouteId = if (known) device.id else old.confirmationFor(device.id))

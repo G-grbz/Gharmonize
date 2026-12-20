@@ -2,6 +2,18 @@ package com.gharmonize.player.ui
 
 import android.app.Activity
 import android.graphics.Bitmap
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -313,7 +325,9 @@ fun NowPlayingScreen(state: AppState) {
     Modifier.fillMaxSize().background(Brush.linearGradient(accent.backdrop)),
     contentAlignment = Alignment.Center,
   ) {
-    if (immersiveCover) ImmersiveArtwork(artRef, accent, Modifier.lyricsArtwork(showLyrics))
+    // Bottom edge of the free space above the song details, once laid out.
+    var coverBottom by remember { mutableStateOf<Int?>(null) }
+    if (immersiveCover) coverBottom?.let { ImmersiveArtwork(artRef, accent, it, Modifier.lyricsArtwork(showLyrics)) }
     if (immersive) {
       val window = (LocalContext.current as? Activity)?.window
       DisposableEffect(window) {
@@ -353,7 +367,9 @@ fun NowPlayingScreen(state: AppState) {
         Spacer(Modifier.width(8.dp))
         RoundButton(FluentIcons.Playlist, stringResource(R.string.playlists), 44) { openSheet(1) }
       }
-      Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+      Box(Modifier.weight(1f).fillMaxWidth()
+        .onGloballyPositioned { if (!showLyrics || coverBottom == null) coverBottom = it.boundsInRoot().bottom.roundToInt() }
+        .padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         if (!immersiveCover) {
           val ring = !showLyrics && style == "ring"
           CoverDial(
@@ -461,38 +477,57 @@ fun NowPlayingScreen(state: AppState) {
 private fun Modifier.lyricsArtwork(showLyrics: Boolean): Modifier =
   if (showLyrics) blur(14.dp).alpha(0.40f) else this
 
+/**
+ * The whole square cover, as wide as the screen, ending at [bottom] (px) right
+ * above the song details. A soft mirrored copy continues it above and below,
+ * so its edges meet the same colors.
+ */
 @Composable
-private fun ImmersiveArtwork(artRef: String?, accent: AccentColors, modifier: Modifier = Modifier) {
+private fun ImmersiveArtwork(artRef: String?, accent: AccentColors, bottom: Int, modifier: Modifier = Modifier) {
   val (bitmap, missing) = rememberArtworkImage(artRef, 1024)
   val background = remember(bitmap) {
     // The low-resolution layer also softens the image on Android versions
     // before RenderEffect blur is available.
-    bitmap?.let { Bitmap.createScaledBitmap(it, 24, 24, true).asImageBitmap() }
+    bitmap?.let {
+      ShaderBrush(ImageShader(Bitmap.createScaledBitmap(it, 24, 24, true).asImageBitmap(), TileMode.Mirror, TileMode.Mirror))
+    }
   }
   val shade = Color(0xFF04070F)
   BoxWithConstraints(modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.TopCenter) {
-    if (background != null) Image(
-      background, contentDescription = null, contentScale = ContentScale.FillBounds,
-      modifier = Modifier.matchParentSize().graphicsLayer { scaleX = 1.18f; scaleY = 1.12f }.blur(26.dp),
-    )
     val width = minOf(maxWidth, 580.dp)
+    val side = with(LocalDensity.current) { width.roundToPx() }
+    // The details below can gain or lose a line. Follow without a jump.
+    val top = animateIntAsState((bottom - side).coerceAtLeast(0), label = "cover")
+    // On short screens the cover reaches behind the details: fade it out there.
+    val end = (bottom.toFloat() / side + 0.10f).coerceIn(0.45f, 1f)
+    if (background != null) Box(
+      Modifier.matchParentSize().blur(26.dp).drawBehind {
+        val scale = side / 24f
+        withTransform({
+          translate((size.width - side) / 2, top.value.toFloat())
+          scale(scale, scale, Offset.Zero)
+        }) {
+          drawRect(background, Offset((side - size.width) / 2, -top.value.toFloat()) / scale, size / scale)
+        }
+      },
+    )
     Box(
-      Modifier.width(width).height(maxOf(width, maxHeight * 0.70f))
+      Modifier.size(width).offset { IntOffset(0, top.value) }
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
           drawContent()
-          val fade = Brush.verticalGradient(
-            0f to Color.White, 0.43f to Color.White, 0.72f to Color.White.copy(alpha = 0.55f), 1f to Color.Transparent,
-          )
-          drawRect(fade, blendMode = BlendMode.DstIn)
+          drawRect(Brush.verticalGradient(
+            0f to if (top.value > 0) Color.Transparent else Color.White, 0.08f to Color.White,
+            end - 0.10f to Color.White, end to Color.Transparent,
+          ), blendMode = BlendMode.DstIn)
         },
     ) {
       if (bitmap != null) Image(
         bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
-        alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize(),
+        modifier = Modifier.matchParentSize(),
       ) else if (missing) Image(
         painterResource(R.drawable.no_cover), contentDescription = null, contentScale = ContentScale.Crop,
-        alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize(),
+        modifier = Modifier.matchParentSize(),
       )
     }
     Box(

@@ -1,6 +1,7 @@
 package com.gharmonize.player.playback
 
 import android.content.Context
+import android.media.AudioTrack
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
@@ -16,9 +17,11 @@ import java.nio.ByteBuffer
 // DefaultAudioSink skips its custom processor chain on the float path.
 // Only wrap FLOAT here. The regular chain already processes 16-bit PCM.
 @OptIn(UnstableApi::class)
-internal class EqOutputProvider(context: Context, private val stream: PlaybackStream, private val controller: UsbAudio?) :
+internal class EqOutputProvider(context: Context, private val stream: PlaybackStream,
+  private val onTrack: (AudioTrack?) -> Unit, private val mainController: () -> UsbAudio?) :
   ForwardingAudioOutputProvider(AudioTrackAudioOutputProvider.Builder(context).build()) {
   override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
+    val controller = mainController()
     val state = controller?.state?.value
     val device = state?.device
     if (controller != null && device != null && state.bypass &&
@@ -26,12 +29,14 @@ internal class EqOutputProvider(context: Context, private val stream: PlaybackSt
       val direct = ExclusiveOutput.open(device, config) { controller.exclusiveResult(device.id, false, restart = true) }
       controller.exclusiveResult(device.id, direct != null)
       if (direct != null) {
+        onTrack(null)
         controller.watchOutput(null)
         return direct
       }
     }
     val output = super.getAudioOutput(config)
     val track = (output as? AudioTrackAudioOutput)?.audioTrack
+    onTrack(track)
     controller?.watchOutput(track)
     if (controller == null && track != null) {
       // The helper can be routed differently. Never assume the main route.

@@ -1048,9 +1048,24 @@ function buildFullPlayer() {
     if (cover) {
       const target = immersive && !wide ? coverFront : artBox
       if (cover.parentNode !== target) target.append(cover)
-      if (backdrop && !coverBlur.firstChild) coverBlur.append(artwork(coverSource, { lazy: false }))
+      // On phones mirrored copies continue the cover above and below it.
+      while (backdrop && coverBlur.childElementCount < (wide ? 1 : 4)) coverBlur.append(artwork(coverSource, { lazy: false }))
     }
+    placeCover()
   }
+  // The cover ends right above the song details, so no empty blur is left between them.
+  function placeCover() {
+    if (coverLayer.hidden || root.hidden || wideFullPlayer.matches) return
+    const area = coverLayer.getBoundingClientRect()
+    const bottom = stage.getBoundingClientRect().bottom - area.top
+    const top = bottom - area.width
+    coverLayer.style.setProperty('--cover-top', `${Math.max(0, Math.round(top))}px`)
+    // On short screens the cover reaches behind the details: fade it out there.
+    const end = Math.min(100, Math.max(45, Math.round((bottom / area.width) * 100) + 10))
+    coverLayer.style.setProperty('--cover-end', `${end}%`)
+    coverLayer.classList.toggle('is-lowered', top > 0)
+  }
+  new ResizeObserver(placeCover).observe(stage)
   function applyRing() {
     const on = progressStyle() === 'ring' && !root.classList.contains('is-lyrics')
     root.classList.toggle('is-ring', on)
