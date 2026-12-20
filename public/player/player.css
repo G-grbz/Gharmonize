@@ -2663,6 +2663,75 @@ section.panel-card div {
   width: 100%;
 }
 
+.search-shortcuts {
+  display: grid;
+  gap: clamp(8px,1.2vw,18px);
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  margin: 4px 0 20px;
+}
+
+.search-shortcut {
+  --tone: var(--accent);
+  --wash: 11%;
+  align-items: flex-start;
+  background: linear-gradient(125deg,color-mix(in srgb,var(--tone) var(--wash),var(--surface-2)),var(--surface-1));
+  border: 1px solid var(--border);
+  border-radius: clamp(14px,2vw,22px);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  font-size: clamp(13px,1.6vw,20px);
+  font-weight: 750;
+  gap: 12px;
+  justify-content: space-between;
+  line-height: 1.25;
+  min-height: clamp(108px,11vw,144px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: clamp(10px,1.7vw,22px);
+  position: relative;
+  text-align: start;
+}
+
+.search-shortcut[data-key=popular] {
+  --tone: var(--accent-2);
+}
+
+.search-shortcut[data-key=categories] {
+  --tone: color-mix(in srgb,var(--accent-2) 35%,#db5891);
+}
+
+.search-shortcut::before {
+  background: repeating-radial-gradient(circle at calc(100% - 12px) 10px,transparent 0 10px,var(--tone) 11px 12px,transparent 13px 15px);
+  clip-path: circle(65px at calc(100% - 12px) 10px);
+  content: "";
+  inset: 0;
+  opacity: .17;
+  pointer-events: none;
+  position: absolute;
+}
+
+.search-shortcut .icon {
+  color: var(--tone);
+}
+
+.search-shortcut span {
+  position: relative;
+}
+
+.search-shortcut:hover,.search-shortcut[aria-pressed=true] {
+  --wash: 23%;
+  border-color: var(--tone);
+}
+
+.search-shortcut[aria-pressed=true] {
+  box-shadow: inset 0 0 0 1px var(--tone);
+}
+
+.search-discovery {
+  margin-bottom: 22px;
+}
+
 .search-view>.chips {
   margin: 8px 0 14px;
 }

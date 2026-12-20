@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.gharmonize.player.R
 import com.gharmonize.player.playback.AudioEq
 import com.gharmonize.player.playback.AudioTools
+import com.gharmonize.player.playback.SpatialProfile
 import com.gharmonize.player.playback.Crossfeed
 import com.gharmonize.player.playback.ReplayMode
 import com.gharmonize.player.playback.UsbPlaybackCaps
@@ -52,6 +53,7 @@ internal fun audioSummary(state: AppState): String {
   val effects by AudioTools.effects.collectAsState()
   if (usb.exclusive == Exclusive.ACTIVE) return "USB · Exclusive"
   if (usb.bypass) return stringResource(R.string.usb_bypass_short)
+  if (usb.activeSpatial != SpatialProfile.OFF) return "DSP · " + stringResource(usb.activeSpatial.title)
   if (profile == null && !AudioEq.params.enabled &&
     (effects.activePeq != null || effects.crossfeed != Crossfeed.OFF || effects.replay != ReplayMode.OFF)) return "DSP"
   val graphic = if (AudioEq.params.enabled) stringResource(eqPresetLabel(AudioEq.preset)) else null
@@ -107,6 +109,8 @@ internal fun AudioSettings(state: AppState, usb: UsbState, graphic: AudioEq.Para
   SignalPath(state, usb, graphic, preset)
   HorizontalDivider()
   if (usb.bypass) {
+    val effects by AudioTools.effects.collectAsState()
+    if (effects.spatial != SpatialProfile.OFF) Column(Modifier.padding(16.dp)) { SpatialNotice(usb, effects) }
     SettingItem(stringResource(R.string.usb_paused), stringResource(R.string.usb_resume)) { controller.setBypass(false) }
   } else {
     HeadphonePicker(state)

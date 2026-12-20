@@ -119,6 +119,15 @@ export function createYouTubeSource({ yt = null, readYouTubeMusicMix = null } = 
         })).filter((shelf) => shelf.title && shelf.items.length)
       }
     },
+    async newReleases({ lang, limit = 24 } = {}) {
+      const { getYouTubeMusicNewReleases } = await mod()
+      const items = await anonymous(() => getYouTubeMusicNewReleases({ lang, limit }))
+      return items.map((item) => {
+        const id = item.browseId || item.id
+        if (!/^MPRE[A-Za-z0-9_-]+$/.test(id)) return null
+        return mapYouTubeItem({ ...item, id, webpage_url: `https://music.youtube.com/browse/${id}` }, 'album')
+      }).filter(Boolean)
+    },
     async discover(preset, { lang, limit = 20 } = {}) {
       const { discoverYouTubeContent } = await mod()
       const result = await anonymous(() => discoverYouTubeContent({ preset, lang, limit }))

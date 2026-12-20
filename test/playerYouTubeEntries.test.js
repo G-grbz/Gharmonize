@@ -22,6 +22,24 @@ function loadClassicPreviewManager() {
   return new context.__PM({ t: (k) => k })
 }
 
+test('new music accepts album browse links and excludes videos and playlists', async () => {
+  let anonymous = false
+  const source = createYouTubeSource({ yt: {
+    withoutYouTubeAccount(fn) { anonymous = true; return fn() },
+    async getYouTubeMusicNewReleases({ lang }) {
+      assert.ok(anonymous)
+      assert.equal(lang, 'tr')
+      return [
+        { id: 'video123456', title: 'Video' },
+        { id: 'PL123', title: 'Playlist' },
+        { id: 'album', browseId: 'MPREb_123', title: 'Single', artist: 'Müzisyen' }
+      ]
+    }
+  } })
+  const items = await source.newReleases({ lang: 'tr' })
+  assert.deepEqual(items.map(({ kind, url }) => [kind, url]), [['album', 'https://music.youtube.com/browse/MPREb_123']])
+})
+
 const SAMPLES = [
   { title: 'Harika', uploader: 'Ebru Gündeş' },
   { title: 'Dansöz', uploader: 'Serdar Ortaç - Topic' },

@@ -197,6 +197,15 @@ YTDLP_AUDIO_LIMIT_RATE=1M
 YTDLP_AUDIO_LIMIT_RATE=2M
 ```
 
+Also in Settings → Advanced; empty means no limit.
+
+### `YTDLP_FRAGMENT_CONCURRENCY`
+How many fragments of one file yt-dlp downloads at the same time (1-16, default `4`). Also in Settings → Advanced.
+
+```dotenv
+YTDLP_FRAGMENT_CONCURRENCY=4
+```
+
 ---
 
 ## Preview Cache
@@ -706,6 +715,20 @@ Any text you place here will be written into the ID3 comment tag of generated fi
 ```dotenv
 MEDIA_COMMENT=Created with Gharmonize
 ```
+
+### `FILENAME_TEMPLATE` and `FILENAME_TEMPLATE_VIDEO`
+Names of new audio and video files. Fields: `%(artist)s`, `%(album_artist)s`, `%(album)s`, `%(title)s`, `%(track)s`; `%(a|b)s` uses `b` when `a` is empty. Settings only accepts templates that contain the title or track. Existing files are not renamed.
+
+```dotenv
+FILENAME_TEMPLATE=%(artist|album_artist)s - %(track|title)s
+FILENAME_TEMPLATE_VIDEO=%(title)s
+```
+
+### `APPLE_TAG_FALLBACK` and `RETAG_ONLINE_METADATA`
+On by default. `APPLE_TAG_FALLBACK=0` stops filling missing tags from Apple's music catalogue; `RETAG_ONLINE_METADATA=0` stops online lookups when files are retagged.
+
+### `GHARMONIZE_UPDATE_CHECK`
+On by default. `0` stops the daily GitHub check that tells Player administrators about a new Gharmonize version.
 
 ### `FFMPEG_BIN`
 Path to the ffmpeg executable. If left empty, the app may attempt to find `ffmpeg` from `PATH` or use a downloaded binary if available. See [BINARY_MANAGEMENT.md](BINARY_MANAGEMENT.md).

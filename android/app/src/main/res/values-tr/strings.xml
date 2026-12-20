@@ -103,6 +103,12 @@
   <string name="remove">Kaldır</string>
   <string name="repeat">Tekrarla</string>
   <string name="retry">Yeniden dene</string>
+  <string name="browse_new">Yeni çıkanlar</string>
+  <string name="browse_popular">Popüler</string>
+  <string name="browse_categories">Ruh hâlleri ve türler</string>
+  <string name="browse_new_music">Yeni müzikler</string>
+  <string name="browse_top_songs">Popüler şarkılar</string>
+  <string name="browse_empty">Henüz içerik yok. Başka bir kategori dene.</string>
   <string name="search_hint">Parça, albüm, sanatçı veya bağlantı</string>
   <string name="search_recent">Son aramalar</string>
   <string name="search_clear">Temizle</string>
@@ -117,6 +123,8 @@
   <string name="settings_not_connected">Henüz bağlanmadı</string>
   <string name="settings_quality_mobile">Mobil veride yayın kalitesi</string>
   <string name="settings_quality_wifi">Wi-Fi\'da yayın kalitesi</string>
+  <string name="settings_address_ok">Ulaşılıyor</string>
+  <string name="settings_address_failed">Ulaşılamıyor: %1$s</string>
   <string name="settings_servers">Sunucu adresleri</string>
   <string name="settings_language">Dil</string>
   <string name="settings_language_hint">Ana sayfa, öneriler ve ruh hâli listeleri bu dile göre gelir. Uygulama metinleri Türkçe ve İngilizce mevcut.</string>

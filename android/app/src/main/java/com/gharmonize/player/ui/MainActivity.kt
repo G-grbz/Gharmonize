@@ -26,11 +26,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
@@ -137,6 +139,7 @@ private fun MainUi(theme: String, resumeTick: Int, open: String?, onOpened: () -
   // Rights can change while the app is in the background (e.g. downloads
   // allowed by an admin): re-read them whenever the app comes back.
   LaunchedEffect(resumeTick) {
+    App.instance.servers.preferHome()
     if (resumeTick > 1) state.loadMe()
     state.checkNotifications()
   }
@@ -148,20 +151,47 @@ private fun MainUi(theme: String, resumeTick: Int, open: String?, onOpened: () -
   }
   BackHandler(enabled = state.stack.size > 1) { state.back() }
 
-  val top = state.top
-  if (top == Route.NowPlaying) {
-    NowPlayingScreen(state)
-    return
+  Box(Modifier.fillMaxSize()) {
+    // Keep only the visible page and pages directly beneath a full player.
+    // Their loaded data, lazy rows, scroll offsets and text fields stay together
+    // even when opening Equalizer or an artist from the full player.
+    val stack = state.stack
+    for (index in stack.indices) {
+      val visible = index == stack.lastIndex
+      val page = stack[index]
+      if (page == Route.NowPlaying || (!visible && stack[index + 1] != Route.NowPlaying)) continue
+      key(index) {
+        if (page is Route.Wrapped) {
+          if (visible) WrappedScreen(state, page.year)
+        } else {
+          PageScaffold(state, page, visible, theme, onTheme, onSignOut)
+        }
+      }
+    }
+    if (state.top == Route.NowPlaying) {
+      // Selection handlers in a covered list must not consume the first Back.
+      BackHandler { state.back() }
+      NowPlayingScreen(state)
+    }
   }
-  if (top is Route.Wrapped) {
-    WrappedScreen(state, top.year)
-    return
-  }
+}
+
+@Composable
+private fun PageScaffold(state: AppState, page: Route, visible: Boolean, theme: String,
+  onTheme: (String) -> Unit, onSignOut: () -> Unit) {
   Scaffold(
+    // An unplaced page cannot draw, receive gestures or take accessibility focus.
+    modifier = Modifier.layout { child, constraints ->
+      if (visible) {
+        val content = child.measure(constraints)
+        layout(content.width, content.height) { content.placeRelative(0, 0) }
+      } else layout(constraints.maxWidth, constraints.maxHeight) {}
+    },
     snackbarHost = { SnackbarHost(state.snackbar) },
     bottomBar = {
       Column {
-        MiniPlayer(state)
+        // Keep the bottom inset constant even at the very end of a list.
+        MiniPlayer(state, visible)
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
           val tabs = listOf(
             Triple(Route.Home, FluentIcons.Home, R.string.nav_home),
@@ -184,14 +214,14 @@ private fun MainUi(theme: String, resumeTick: Int, open: String?, onOpened: () -
     },
   ) { padding ->
     Box(Modifier.padding(padding).fillMaxSize()) {
-      when (val r = top) {
+      when (val r = page) {
         Route.Home -> HomeScreen(state)
         Route.Search -> SearchScreen(state)
         Route.Library -> LibraryScreen(state)
         Route.Playlists -> PlaylistsScreen(state)
         Route.Downloads -> DownloadsScreen(state)
         Route.Settings -> SettingsScreen(state, theme, onTheme) {
-          scope.launch {
+          state.scope.launch {
             state.api.logout()
             onSignOut()
           }

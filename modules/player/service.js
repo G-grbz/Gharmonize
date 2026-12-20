@@ -253,10 +253,11 @@ export async function startPlayerService({ env = process.env, logger = console, 
   // New Gharmonize releases (GitHub) for the administrators' notifications:
   // first look two minutes after start, then at most once a day.
   const appUpdate = createAppUpdateWatch({ db, logger, ...appUpdateOptions })
-  const updateChecks = appUpdateOptions.enabled !== false && String(env.GHARMONIZE_UPDATE_CHECK ?? '1').trim() !== '0'
-  if (updateChecks) {
-    later(() => appUpdate.check().catch(() => {}), appUpdateOptions.initialDelayMs ?? 120_000)
-    const updateTimer = setInterval(() => appUpdate.check().catch(() => {}), 60 * 60 * 1000)
+  // The switch is read on every round so Settings applies without a restart.
+  const checkForUpdate = () => { if (String(env.GHARMONIZE_UPDATE_CHECK ?? '1').trim() !== '0') appUpdate.check().catch(() => {}) }
+  if (appUpdateOptions.enabled !== false) {
+    later(checkForUpdate, appUpdateOptions.initialDelayMs ?? 120_000)
+    const updateTimer = setInterval(checkForUpdate, 60 * 60 * 1000)
     updateTimer.unref?.()
     timers.add(updateTimer)
   }

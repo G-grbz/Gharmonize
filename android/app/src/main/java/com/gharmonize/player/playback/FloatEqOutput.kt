@@ -31,7 +31,20 @@ internal class EqOutputProvider(context: Context, private val stream: PlaybackSt
       }
     }
     val output = super.getAudioOutput(config)
-    controller?.watchOutput((output as? AudioTrackAudioOutput)?.audioTrack)
+    val track = (output as? AudioTrackAudioOutput)?.audioTrack
+    controller?.watchOutput(track)
+    if (controller == null && track != null) {
+      // The helper can be routed differently. Never assume the main route.
+      stream.routeId = 0
+      stream.headphones = false
+      runCatching {
+        track.addOnRoutingChangedListener({ routing ->
+          val device = runCatching { routing.routedDevice }.getOrNull()
+          stream.routeId = device?.id ?: 0
+          stream.headphones = headphoneRoute(device?.type)
+        }, android.os.Handler(android.os.Looper.getMainLooper()))
+      }
+    }
     if (config.encoding != C.ENCODING_PCM_FLOAT || config.isOffload || config.isTunneling) return output
     return FloatEqOutput(output, config.sampleRate, Integer.bitCount(config.channelMask), stream)
   }
@@ -44,20 +57,35 @@ internal class FloatEqOutput(output: AudioOutput, rate: Int, channels: Int, stre
     flush(AudioProcessor.StreamMetadata.DEFAULT)
   }
   private var pending: ByteBuffer? = null
+  private var prefix = 0
+  private var processedWet = false
 
   override fun write(buffer: ByteBuffer, accessUnitCount: Int, presentationTimeUs: Long): Boolean {
     // A nonblocking AudioTrack can accept just part of the buffer. Keep the
     // processed tail and mirror only the bytes actually consumed by the track.
+    if (pending != null && processedWet && AudioEq.bypass) {
+      // Nothing after the current source position has reached the track.
+      pending = null
+      eq.flush(AudioProcessor.StreamMetadata.DEFAULT)
+    }
     val processed = pending ?: run {
       val start = buffer.position()
+      prefix = eq.stagedBytes
+      processedWet = !AudioEq.bypass
       eq.queueInput(buffer)
       buffer.position(start)
       eq.output.also { pending = it }
     }
     val before = processed.position()
-    val done = super.write(processed, accessUnitCount, presentationTimeUs)
-    buffer.position(buffer.position() + processed.position() - before)
-    if (done) pending = null
+    val done = !processed.hasRemaining() || super.write(processed, accessUnitCount, presentationTimeUs)
+    // Bytes staged on the preceding call were already acknowledged there.
+    val accepted = processed.position() - before
+    val oldBytes = minOf(accepted, prefix)
+    prefix -= oldBytes
+    if (done) {
+      buffer.position(buffer.limit())
+      pending = null
+    } else buffer.position(buffer.position() + accepted - oldBytes)
     return done
   }
 

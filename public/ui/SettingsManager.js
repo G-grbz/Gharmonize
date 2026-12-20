@@ -56,14 +56,14 @@ export class SettingsManager {
             password: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
         };
         const SECTIONS = [
-            { id: 'tab-general', icon: 'general', label: 'settings.nav.general', fields: ['f_FRONTEND_UI', 'f_UPLOAD_MAX_BYTES', 'f_YOUTUBE_QUICK_ADD_LIMIT', 'f_YTLIVE_MUSIC_TITLE', 'f_YTLIVE_MUSIC_SUBTITLE', 'f_MEDIA_COMMENT', 'f_TRACK_EXTRACTOR_SHELL_INTEGRATION', 'f_PREVIEW_MAX_ENTRIES'] },
+            { id: 'tab-general', icon: 'general', label: 'settings.nav.general', fields: ['f_FRONTEND_UI', 'f_UPLOAD_MAX_BYTES', 'f_YOUTUBE_QUICK_ADD_LIMIT', 'f_YTLIVE_MUSIC_TITLE', 'f_YTLIVE_MUSIC_SUBTITLE', 'f_MEDIA_COMMENT', 'f_TRACK_EXTRACTOR_SHELL_INTEGRATION', 'f_PREVIEW_MAX_ENTRIES', 'f_GHARMONIZE_UPDATE_CHECK'] },
             { id: 'tab-access', icon: 'access', label: 'settings.access.title', fields: ['f_GHARMONIZE_HOST', 'f_GHARMONIZE_ACCESS_MODE', 'f_GHARMONIZE_TEMP_ACCESS_ENABLED', 'f_TRUST_PROXY'] },
             { id: 'tab-player', icon: 'player', label: 'settings.player.title', fields: ['f_GHARMONIZE_PLAYER_ENABLED', 'f_PLAYER_REMOTE_ALLOW', 'f_GHARMONIZE_PLAYER_LISTEN'] },
             { id: 'tab-spotify', icon: 'spotify', label: 'settings.tabs.spotify' },
             { id: 'tab-youtube', icon: 'youtube', label: 'settings.tabs.youtube', fields: ['f_YT_SEARCH_RESULTS', 'f_YOUTUBE_HOURLY_BUDGET', 'f_YT_DEFAULT_REGION', 'f_YT_LANG'] },
             { id: 'tab-cookies', icon: 'cookies', label: 'settings.nav.cookies', note: 'settings.cookies.note', fields: ['f_YTDLP_COOKIES_FROM_BROWSER', 'f_YTDLP_COOKIES', 'f_YT_UI_FORCE_COOKIES', 'f_YT_STRIP_COOKIES', 'f_YTM_AUTH_USER'] },
-            { id: 'tab-titles', icon: 'titles', label: 'settings.nav.titles', fields: ['f_TITLE_CLEAN_PIPE', 'f_CLEAN_SUFFIXES', 'f_CLEAN_PHRASES', 'f_CLEAN_PARENS'] },
-            { id: 'tab-advanced', icon: 'advanced', label: 'settings.nav.advanced', fields: ['f_YTDLP_BIN', 'f_FFMPEG_BIN', 'f_GHARMONIZE_FFMPEG_CHANNEL', 'f_YTDLP_UA', 'f_YTDLP_EXTRA', 'f_YT_ACCEPT_LANGUAGE', 'f_YT_FORCE_IPV4', 'f_YT_403_WORKAROUNDS', 'f_YT_SEARCH_TIMEOUT_MS', 'f_YT_SEARCH_STAGGER_MS', 'f_AUTOMIX_ALL_TIMEOUT_MS', 'f_AUTOMIX_PAGE_TIMEOUT_MS', 'f_PLAYLIST_ALL_TIMEOUT_MS', 'f_PLAYLIST_PAGE_TIMEOUT_MS', 'f_PLAYLIST_META_TIMEOUT_MS', 'f_PLAYLIST_META_FALLBACK_TIMEOUT_MS'] },
+            { id: 'tab-titles', icon: 'titles', label: 'settings.nav.titles', fields: ['f_FILENAME_TEMPLATE', 'f_FILENAME_TEMPLATE_VIDEO', 'f_APPLE_TAG_FALLBACK', 'f_RETAG_ONLINE_METADATA', 'f_TITLE_CLEAN_PIPE', 'f_CLEAN_SUFFIXES', 'f_CLEAN_PHRASES', 'f_CLEAN_PARENS'] },
+            { id: 'tab-advanced', icon: 'advanced', label: 'settings.nav.advanced', fields: ['f_GHARMONIZE_WEB_BINARIES', 'f_YTDLP_BIN', 'f_FFMPEG_BIN', 'f_GHARMONIZE_FFMPEG_CHANNEL', 'f_YTDLP_AUDIO_LIMIT_RATE', 'f_YTDLP_FRAGMENT_CONCURRENCY', 'f_YTDLP_UA', 'f_YTDLP_EXTRA', 'f_YT_ACCEPT_LANGUAGE', 'f_YT_FORCE_IPV4', 'f_YT_403_WORKAROUNDS', 'f_YT_SEARCH_TIMEOUT_MS', 'f_YT_SEARCH_STAGGER_MS', 'f_AUTOMIX_ALL_TIMEOUT_MS', 'f_AUTOMIX_PAGE_TIMEOUT_MS', 'f_PLAYLIST_ALL_TIMEOUT_MS', 'f_PLAYLIST_PAGE_TIMEOUT_MS', 'f_PLAYLIST_META_TIMEOUT_MS', 'f_PLAYLIST_META_FALLBACK_TIMEOUT_MS'] },
             { id: 'tab-widget', icon: 'widget', label: 'settings.tabs.widgetKey' },
             { id: 'tab-updates', icon: 'updates', label: 'settings.tabs.updates' },
             { id: 'tab-password', icon: 'password', label: 'settings.tabs.password' }
@@ -471,6 +471,66 @@ export class SettingsManager {
                     <option value="master" data-i18n="settings.ffmpegChannelMaster">master (development)</option>
                 </select>
                 <div id="ffmpegMasterWarning" class="settings-field-hint muted" role="status" hidden data-i18n="settings.ffmpegChannelMasterWarning">⚠ Master is a development build. If you use an NVIDIA GPU, NVENC requires a compatible driver supporting API 13.1. On incompatible devices, NVIDIA hardware encoding may not work; FFmpeg/FFprobe and software conversion remain available. You can still choose master.</div>
+                </div>
+
+                <div class="form-group">
+                <label for="f_GHARMONIZE_WEB_BINARIES" class="settings-field-label">GHARMONIZE_WEB_BINARIES</label>
+                <div class="settings-field-hint muted" data-i18n="settings.webBinaries"></div>
+                <select id="f_GHARMONIZE_WEB_BINARIES">
+                    <option value="1" data-i18n="settings.option.on">On</option>
+                    <option value="0" data-i18n="settings.option.off">Off</option>
+                </select>
+                </div>
+
+                <div class="form-group">
+                <label for="f_GHARMONIZE_UPDATE_CHECK" class="settings-field-label">GHARMONIZE_UPDATE_CHECK</label>
+                <div class="settings-field-hint muted" data-i18n="settings.updateCheck"></div>
+                <select id="f_GHARMONIZE_UPDATE_CHECK">
+                    <option value="1" data-i18n="settings.option.on">On</option>
+                    <option value="0" data-i18n="settings.option.off">Off</option>
+                </select>
+                </div>
+
+                <div class="form-group">
+                <label for="f_YTDLP_AUDIO_LIMIT_RATE" class="settings-field-label">YTDLP_AUDIO_LIMIT_RATE</label>
+                <div class="settings-field-hint muted" data-i18n="settings.audioLimitRate"></div>
+                <input id="f_YTDLP_AUDIO_LIMIT_RATE" type="text" maxlength="14" placeholder="2M">
+                </div>
+
+                <div class="form-group">
+                <label for="f_YTDLP_FRAGMENT_CONCURRENCY" class="settings-field-label">YTDLP_FRAGMENT_CONCURRENCY</label>
+                <div class="settings-field-hint muted" data-i18n="settings.fragmentConcurrency"></div>
+                <input id="f_YTDLP_FRAGMENT_CONCURRENCY" type="number" min="1" max="16" step="1" placeholder="4">
+                </div>
+
+                <div class="form-group">
+                <label for="f_FILENAME_TEMPLATE" class="settings-field-label">FILENAME_TEMPLATE</label>
+                <div class="settings-field-hint muted" data-i18n="settings.filenameTemplate"></div>
+                <input id="f_FILENAME_TEMPLATE" type="text" maxlength="200" placeholder="%(artist|album_artist)s - %(track|title)s">
+                </div>
+
+                <div class="form-group">
+                <label for="f_FILENAME_TEMPLATE_VIDEO" class="settings-field-label">FILENAME_TEMPLATE_VIDEO</label>
+                <div class="settings-field-hint muted" data-i18n="settings.filenameTemplateVideo"></div>
+                <input id="f_FILENAME_TEMPLATE_VIDEO" type="text" maxlength="200" placeholder="%(title)s">
+                </div>
+
+                <div class="form-group">
+                <label for="f_APPLE_TAG_FALLBACK" class="settings-field-label">APPLE_TAG_FALLBACK</label>
+                <div class="settings-field-hint muted" data-i18n="settings.appleTagFallback"></div>
+                <select id="f_APPLE_TAG_FALLBACK">
+                    <option value="1" data-i18n="settings.option.on">On</option>
+                    <option value="0" data-i18n="settings.option.off">Off</option>
+                </select>
+                </div>
+
+                <div class="form-group">
+                <label for="f_RETAG_ONLINE_METADATA" class="settings-field-label">RETAG_ONLINE_METADATA</label>
+                <div class="settings-field-hint muted" data-i18n="settings.retagOnline"></div>
+                <select id="f_RETAG_ONLINE_METADATA">
+                    <option value="1" data-i18n="settings.option.on">On</option>
+                    <option value="0" data-i18n="settings.option.off">Off</option>
+                </select>
                 </div>
 
                 <div class="form-group">
@@ -994,6 +1054,49 @@ export class SettingsManager {
         }
     }
 
+    // Switches and fields whose values the server describes and checks itself.
+    // In Docker, automatic tool updates have their own variable.
+    applyRuledSettings(settings, { toolUpdatesKey = 'GHARMONIZE_WEB_BINARIES', lockedSettings = [] } = {}) {
+        this.ruledSettings = {
+            GHARMONIZE_WEB_BINARIES: toolUpdatesKey,
+            GHARMONIZE_UPDATE_CHECK: 'GHARMONIZE_UPDATE_CHECK',
+            YTDLP_AUDIO_LIMIT_RATE: 'YTDLP_AUDIO_LIMIT_RATE',
+            YTDLP_FRAGMENT_CONCURRENCY: 'YTDLP_FRAGMENT_CONCURRENCY',
+            FILENAME_TEMPLATE: 'FILENAME_TEMPLATE',
+            FILENAME_TEMPLATE_VIDEO: 'FILENAME_TEMPLATE_VIDEO',
+            APPLE_TAG_FALLBACK: 'APPLE_TAG_FALLBACK',
+            RETAG_ONLINE_METADATA: 'RETAG_ONLINE_METADATA'
+        };
+        for (const [field, key] of Object.entries(this.ruledSettings)) {
+            const input = document.getElementById(`f_${field}`);
+            if (!input) continue;
+            const locked = lockedSettings.includes(key);
+            input.value = settings[key] ?? '';
+            input.disabled = locked;
+            input.title = locked ? this.t('settings.lockedByEnv', { key }) : '';
+            const group = input.closest('.form-group');
+            const label = group?.querySelector('.settings-env-key');
+            if (label) label.textContent = key;
+            let note = group?.querySelector('.settings-locked-note');
+            if (locked && group && !note) {
+                note = document.createElement('div');
+                note.className = 'settings-field-hint muted settings-locked-note';
+                group.append(note);
+            }
+            if (note) {
+                note.hidden = !locked;
+                note.textContent = locked ? this.t('settings.lockedByEnv', { key }) : '';
+            }
+        }
+    }
+
+    ruledSettingsPayload() {
+        return Object.fromEntries(Object.entries(this.ruledSettings || {})
+            .map(([field, key]) => [key, document.getElementById(`f_${field}`)])
+            .filter(([, input]) => input && !input.disabled)
+            .map(([key, input]) => [key, input.value.trim()]));
+    }
+
     syncAccessControls() {
         const mode = document.getElementById('f_GHARMONIZE_ACCESS_MODE')?.value || 'none';
         const enabled = !!document.getElementById('f_GHARMONIZE_TEMP_ACCESS_ENABLED')?.checked;
@@ -1204,6 +1307,7 @@ export class SettingsManager {
             document.getElementById('f_UPLOAD_MAX_BYTES').value = s.UPLOAD_MAX_BYTES || '';
             document.getElementById('f_FRONTEND_UI').value = ['ytlive', 'player'].includes(s.FRONTEND_UI) ? s.FRONTEND_UI : 'classic';
             this.applyServerHost(s.GHARMONIZE_HOST, data.serverHost);
+            this.applyRuledSettings(s, data);
             document.getElementById('f_GHARMONIZE_ACCESS_MODE').value = s.GHARMONIZE_ACCESS_MODE === 'admin' ? 'admin' : 'none';
             document.getElementById('f_GHARMONIZE_TEMP_ACCESS_ENABLED').checked = String(s.GHARMONIZE_TEMP_ACCESS_ENABLED || '0') === '1';
             document.getElementById('f_GHARMONIZE_TEMP_ACCESS_HOURS').value = s.GHARMONIZE_TEMP_ACCESS_HOURS || '1';
@@ -1320,6 +1424,7 @@ export class SettingsManager {
                 YT_SEARCH_STAGGER_MS: document.getElementById('f_YT_SEARCH_STAGGER_MS').value.trim(),
                 YOUTUBE_HOURLY_BUDGET: document.getElementById('f_YOUTUBE_HOURLY_BUDGET').value.trim(),
                 HOMEPAGE_WIDGET_KEY: document.getElementById('f_HOMEPAGE_WIDGET_KEY').value.trim(),
+                ...this.ruledSettingsPayload(),
             }
         };
 

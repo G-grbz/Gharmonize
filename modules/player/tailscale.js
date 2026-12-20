@@ -136,7 +136,10 @@ export function createTailscaleProbe({ runImpl = run, interfacesImpl = () => os.
   return { get }
 }
 
-function defaultIsDocker() {
-  if (String(process.env.GHARMONIZE_WEB_BINARIES_IN_DOCKER || '') === '1') return true
-  try { return fs.existsSync('/.dockerenv') } catch { return false }
+// Only what the container runtime itself leaves behind counts. Settings such as
+// GHARMONIZE_WEB_BINARIES_IN_DOCKER are also in the desktop app's default env,
+// where they would hide the home network address from phones.
+export function defaultIsDocker({ env = process.env, exists = fs.existsSync } = {}) {
+  if (env.KUBERNETES_SERVICE_HOST) return true
+  try { return exists('/.dockerenv') || exists('/run/.containerenv') } catch { return false }
 }

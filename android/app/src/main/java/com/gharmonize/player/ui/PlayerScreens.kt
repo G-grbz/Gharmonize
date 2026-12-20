@@ -212,12 +212,12 @@ private fun RoundButton(icon: ImageVector, label: String, size: Int = 48, tint: 
 }
 
 @Composable
-fun MiniPlayer(state: AppState) {
+fun MiniPlayer(state: AppState, visible: Boolean) {
   val item = state.player.current ?: return
   val meta = item.mediaMetadata
   var queueOpen by rememberSaveable { mutableStateOf(false) }
   if (queueOpen) QueueSheet(state) { queueOpen = false }
-  val (pos, dur) = rememberPosition(state, 1000)
+  val (pos, dur) = if (visible) rememberPosition(state, 1000) else 0L to 0L
   Surface(
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

@@ -144,14 +144,20 @@ class AppState(private val context: Context, val scope: CoroutineScope, val play
    * it can reach the server (e.g. at home) and drops the dead one.
    */
   fun refreshServers() {
-    scope.launch {
-      runCatching {
-        val fresh = api.reachableAddresses().mapNotNull { com.gharmonize.player.data.PairLinks.normalizeBase(it) }
-        if (fresh.isEmpty()) return@runCatching
-        val known = app.prefs.servers
-        val kept = known.filter { !it.contains(".trycloudflare.com") || it in fresh }
-        app.prefs.servers = (kept + fresh.filter { it !in kept }).distinct()
-      }
+    scope.launch { learnServers() }
+  }
+
+  suspend fun learnServers() {
+    runCatching {
+      val fresh = api.reachableAddresses().mapNotNull { com.gharmonize.player.data.PairLinks.normalizeBase(it) }
+      if (fresh.isEmpty()) return@runCatching
+      val known = app.prefs.servers
+      val kept = known.filter { !it.contains(".trycloudflare.com") || it in fresh }
+      val all = (kept + fresh.filter { it !in kept }).distinct()
+      if (all == known) return@runCatching
+      app.prefs.servers = all
+      // A home address learned just now is used right away.
+      app.servers.preferHome(force = true)
     }
   }
 

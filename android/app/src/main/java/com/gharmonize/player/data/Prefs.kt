@@ -5,8 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Small persistent settings store (app-private SharedPreferences). */
-class Prefs(context: Context) {
-  private val sp = context.getSharedPreferences("gharmonize_player", Context.MODE_PRIVATE)
+class Prefs internal constructor(private val sp: android.content.SharedPreferences) {
+  constructor(context: Context) : this(context.getSharedPreferences("gharmonize_player", Context.MODE_PRIVATE))
 
   /** Server base URLs in preference order (home network first, Tailscale next…). */
   var servers: List<String>
@@ -155,11 +155,16 @@ class Prefs(context: Context) {
         .putBoolean(prefix + "eq_auto_preamp", eqAutoPreamp).putFloat(prefix + "eq_preamp", eqPreamp)
         .putString(prefix + "auto_eq_profile", autoEqProfile).putString(prefix + "parametric", parametric)
         .putBoolean(prefix + "peq_enabled", peqEnabled)
+        .putString(prefix + "spatial", spatial).putInt(prefix + "spatial_intensity", spatialIntensity)
         .putString(prefix + "replay", replay).putString(prefix + "crossfeed", crossfeed)
     }
     edit.apply()
     useOutput(key)
   }
+
+  // Answered once per Bluetooth or USB output whose type Android cannot tell.
+  fun isHeadphones(key: String) = key.isNotEmpty() && sp.getBoolean("headphones.$key", false)
+  fun setHeadphones(key: String, value: Boolean) = sp.edit().putBoolean("headphones.$key", value).apply()
 
   var peqEnabled: Boolean
     get() = sp.getBoolean(audioKey("peq_enabled"), true)
@@ -172,6 +177,14 @@ class Prefs(context: Context) {
   var replay: String?
     get() = sp.getString(audioKey("replay"), null)
     set(value) = sp.edit().putString(audioKey("replay"), value).apply()
+
+  var spatial: String?
+    get() = sp.getString(audioKey("spatial"), null)
+    set(value) = sp.edit().putString(audioKey("spatial"), value).apply()
+
+  var spatialIntensity: Int
+    get() = sp.getInt(audioKey("spatial_intensity"), 70).coerceIn(0, 100)
+    set(value) = sp.edit().putInt(audioKey("spatial_intensity"), value.coerceIn(0, 100)).apply()
 
   var crossfeed: String?
     get() = sp.getString(audioKey("crossfeed"), null)

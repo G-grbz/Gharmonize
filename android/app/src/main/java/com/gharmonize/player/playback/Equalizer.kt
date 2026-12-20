@@ -82,6 +82,10 @@ class EqualizerProcessor(private val stream: PlaybackStream = PlaybackStream()) 
   private var fadeFrames = 0
   private var fading = 0
   private var channel = 0
+  private var boundary = 0
+  private val budget = HrtfBudget()
+  private val fragment = ByteBuffer.allocate(8).order(ByteOrder.nativeOrder())
+  internal val stagedBytes get() = fragment.position()
 
   override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
     if (supported(inputAudioFormat)) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
@@ -91,16 +95,34 @@ class EqualizerProcessor(private val stream: PlaybackStream = PlaybackStream()) 
       (format.encoding == C.ENCODING_PCM_16BIT || format.encoding == C.ENCODING_PCM_FLOAT)
 
   override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
-    channel = 0
-    fading = 0
-    current.params = null
+    discard()
+    boundary = stream.boundary
     if (!supported(inputAudioFormat)) return
     fadeFrames = maxOf(1, inputAudioFormat.sampleRate / 50)
     current.reserve(inputAudioFormat.channelCount)
     target.reserve(inputAudioFormat.channelCount)
   }
 
+  private fun discard() {
+    fragment.clear()
+    budget.reset()
+    channel = 0
+    fading = 0
+    current.params = null
+    current.stage.clear()
+    target.stage.clear()
+    stream.layers = 0
+    stream.activeIntensity = 0
+    stream.activeSpatial = SpatialProfile.OFF
+  }
+
+  override fun onQueueEndOfStream() {
+    // An incomplete final frame has no partner. Never manufacture a frame or drain echoes.
+    fragment.clear()
+  }
+
   override fun onReset() {
+    discard()
     current = Bank()
     target = Bank()
   }
@@ -110,58 +132,166 @@ class EqualizerProcessor(private val stream: PlaybackStream = PlaybackStream()) 
     if (!supported(format) || !inputBuffer.hasRemaining()) return
     val floating = format.encoding == C.ENCODING_PCM_FLOAT
     val bytes = if (floating) 4 else 2
-    val size = inputBuffer.remaining() / bytes * bytes
-    if (size == 0) return
-    // Media3 clears reused buffers to capacity, which can exceed the final
-    // decoder block. Bound reads and writes to this block's complete samples.
-    val out = replaceOutputBuffer(size)
-    out.limit(size)
+    val channels = format.channelCount
+    val rate = format.sampleRate
+    if (boundary != stream.boundary) {
+      discard()
+      boundary = stream.boundary
+    }
     val p = AudioEq.params
     val profile = AutoEq.selected.value
     val effects = AudioTools.effects.value
     val tags = stream.info.tags
-    if (AudioEq.bypass) {
-      // No filter tail, limiter, re-quantization or floating point conversion.
+    val bypass = AudioEq.bypass
+    if (bypass) {
       current.params = null
       fading = 0
-    } else if (current.params == null) {
-      current.prepare(format.sampleRate, format.channelCount, p, profile, effects, tags)
-    } else if (fading == 0 && (current.params !== p || current.profile !== profile ||
-        current.effects !== effects || (effects.replay != ReplayMode.OFF && current.tags !== tags))) {
-      target.prepare(format.sampleRate, format.channelCount, p, profile, effects, tags)
-      fading = fadeFrames * 2
+    } else if (fading == 0 && effects.spatial == SpatialProfile.OFF &&
+        current.effects === effects && current.params === p && current.profile === profile &&
+        (effects.replay == ReplayMode.OFF || current.tags === tags) && current.dry) {
+      copyDry(inputBuffer, bytes, channels, rate)
+      return
+    } else {
+      val wasBinaural = current.spatial == SpatialProfile.BINAURAL_HRTF ||
+        (fading > 0 && target.spatial == SpatialProfile.BINAURAL_HRTF)
+      val headphones = (wasBinaural || effects.spatial == SpatialProfile.BINAURAL_HRTF) && stream.onHeadphones
+      val spatial = if (effects.spatial != SpatialProfile.OFF &&
+        effects.spatialStatus(rate, channels, headphones, stream.hrtfBudget, false) == SpatialStatus.ACTIVE)
+          effects.spatial else SpatialProfile.OFF
+      // A route loss is a hard boundary for headphone-only history.
+      if (wasBinaural && !headphones) {
+        current.params = null
+        fading = 0
+      }
+      if (current.params == null) {
+        budget.reset()
+        current.prepare(rate, channels, p, profile, effects, tags, spatial)
+      } else if (fading == 0 && channel == 0 && (current.params !== p || current.profile !== profile ||
+          current.effects !== effects || current.spatial != spatial ||
+          (effects.replay != ReplayMode.OFF && current.tags !== tags))) {
+        budget.reset()
+        target.prepare(rate, channels, p, profile, effects, tags, spatial)
+        fading = fadeFrames * 2
+      }
+    }
+    if (bypass || (current.dry && fading == 0)) {
+      if (stream.layers != 0) stream.layers = 0
+      if (stream.activeSpatial != SpatialProfile.OFF) {
+        stream.activeSpatial = SpatialProfile.OFF
+        stream.activeIntensity = 0
+      }
+      copyDry(inputBuffer, bytes, channels, rate)
+      return
     }
     current.minRatio = 1.0
     target.minRatio = 1.0
-    if (current.params == null || (current.dry && fading == 0)) {
-      val limit = inputBuffer.limit()
-      inputBuffer.limit(inputBuffer.position() + size)
-      out.put(inputBuffer)
-      inputBuffer.limit(limit)
-      channel = (channel + size / bytes) % format.channelCount
-    } else {
-      val src = inputBuffer.order(ByteOrder.nativeOrder())
-      repeat(size / bytes) {
-        val sample = if (floating) src.float.toDouble() else src.short / 32768.0
-        val input = if (sample.isFinite()) sample else 0.0
+    val paired = current.spatial != SpatialProfile.OFF ||
+      (fading > 0 && target.spatial != SpatialProfile.OFF)
+    val timed = current.spatial == SpatialProfile.BINAURAL_HRTF && fading == 0 && stream.hrtfBudget
+    val start = if (timed) System.nanoTime() else 0L
+    val unit = if (paired) bytes * 2 else bytes
+    val total = inputBuffer.remaining() + stagedBytes
+    // If bypass ended just after L, finish that raw frame before pairing.
+    val prefix = if (paired && channel == 1 && total >= bytes) bytes else 0
+    val size = prefix + (total - prefix) / unit * unit
+    // Media3 may reuse capacity larger than this block, including after a seek.
+    val out = replaceOutputBuffer(size)
+    out.limit(size)
+    if (prefix > 0) {
+      copyPrefix(inputBuffer, out, prefix)
+      channel = 0
+    }
+    inputBuffer.order(ByteOrder.nativeOrder())
+    while (out.hasRemaining()) {
+      val src = if (stagedBytes == 0) inputBuffer else {
+        while (fragment.position() < unit) fragment.put(inputBuffer.get())
+        fragment.flip()
+        fragment
+      }
+      if (paired) {
+        val l = read(src, floating)
+        val r = read(src, floating)
+        current.pair(l, r)
+        var left = current.outLeft
+        var right = current.outRight
+        if (fading > 0) {
+          target.pair(l, r)
+          if (fading <= fadeFrames) {
+            val weight = 1.0 - fading.toDouble() / fadeFrames
+            left += (target.outLeft - left) * weight
+            right += (target.outRight - right) * weight
+          }
+        }
+        write(out, left, floating)
+        write(out, right, floating)
+      } else {
+        val input = read(src, floating)
         var y = current.process(input, channel)
         if (fading > 0) {
           val next = target.process(input, channel)
           if (fading <= fadeFrames) y += (next - y) * (1.0 - fading.toDouble() / fadeFrames)
         }
-        if (floating) out.putFloat(y.toFloat()) else out.putShort((y * 32768).roundToInt().coerceIn(-32768, 32767).toShort())
-        if (++channel == format.channelCount) {
-          channel = 0
-          if (fading > 0 && --fading == 0) {
-            val old = current
-            current = target
-            target = old
-          }
+        write(out, y, floating)
+      }
+      if (src === fragment) fragment.compact()
+      if (paired || ++channel == channels) {
+        channel = 0
+        if (fading > 0 && --fading == 0) {
+          val old = current
+          current = target
+          target = old
         }
       }
     }
-    stream.meter(size / bytes, format.sampleRate * format.channelCount, minOf(current.minRatio, target.minRatio))
+    while (inputBuffer.hasRemaining()) fragment.put(inputBuffer.get())
+    if (timed && budget.exceeded(size / (2 * bytes), rate, System.nanoTime() - start)) {
+      stream.hrtfBudget = false
+    }
+    val layers = if (current.dry) 0 else current.layers
+    if (stream.layers != layers) stream.layers = layers
+    if (stream.activeSpatial != current.spatial) stream.activeSpatial = current.spatial
+    val intensity = if (current.spatial == SpatialProfile.OFF) 0 else current.effects?.intensity ?: 0
+    if (stream.activeIntensity != intensity) stream.activeIntensity = intensity
+    stream.meter(size / bytes, rate * channels, minOf(current.minRatio, target.minRatio))
     out.flip()
+  }
+
+  private fun copyDry(input: ByteBuffer, bytes: Int, channels: Int, rate: Int) {
+    val size = (input.remaining() + stagedBytes) / bytes * bytes
+    val out = replaceOutputBuffer(size)
+    out.limit(size)
+    if (stagedBytes == 0 && size == input.remaining()) out.put(input)
+    else {
+      copyPrefix(input, out, size)
+      while (input.hasRemaining()) fragment.put(input.get())
+    }
+    channel = (channel + size / bytes) % channels
+    stream.meter(size / bytes, rate * channels, 1.0)
+    out.flip()
+  }
+
+  private fun copyPrefix(input: ByteBuffer, out: ByteBuffer, size: Int) {
+    val saved = minOf(stagedBytes, size)
+    if (saved > 0) {
+      fragment.flip()
+      repeat(saved) { out.put(fragment.get()) }
+      fragment.compact()
+    }
+    val end = input.limit()
+    input.limit(input.position() + size - saved)
+    out.put(input)
+    input.limit(end)
+  }
+
+  private fun read(src: ByteBuffer, floating: Boolean): Double {
+    if (!floating) return src.short / 32768.0
+    val x = src.float.toDouble()
+    return if (x.isFinite()) x else 0.0
+  }
+
+  private fun write(out: ByteBuffer, y: Double, floating: Boolean) {
+    if (floating) out.putFloat(y.toFloat())
+    else out.putShort((y * 32768).roundToInt().coerceIn(-32768, 32767).toShort())
   }
 
   // Run the new cascade for 20 ms to settle its delay lines, then crossfade
@@ -183,7 +313,12 @@ class EqualizerProcessor(private val stream: PlaybackStream = PlaybackStream()) 
     private var bands = 0
     var minRatio = 1.0
     private var gain = 1.0
-    val dry get() = bands == 0 && gain == 1.0 && mix == 0.0
+    val stage = SpatialProcessor()
+    var layers = 0
+    var spatial = SpatialProfile.OFF
+    var outLeft = 0.0
+    var outRight = 0.0
+    val dry get() = spatial == SpatialProfile.OFF && bands == 0 && gain == 1.0 && mix == 0.0
 
     fun reserve(channels: Int) {
       val needed = capacity * channels * 2
@@ -191,11 +326,13 @@ class EqualizerProcessor(private val stream: PlaybackStream = PlaybackStream()) 
     }
 
     fun prepare(rate: Int, channels: Int, p: AudioEq.Params, headphone: HeadphoneProfile?,
-      settings: Effects, replay: ReplayTags) {
+      settings: Effects, replay: ReplayTags, active: SpatialProfile = SpatialProfile.OFF,
+      crossfeedHz: Int = active.crossfeedHz(settings.intensity)) {
+      spatial = active
       effects = settings
       tags = replay
-      mix = if (channels == 2) settings.crossfeed.mix else 0.0
-      alpha = 1.0 - kotlin.math.exp(-2.0 * PI * 700 / rate)
+      mix = if (channels == 2 && spatial != SpatialProfile.BINAURAL_HRTF) settings.crossfeed.mix else 0.0
+      alpha = 1.0 - kotlin.math.exp(-2.0 * PI * crossfeedHz / rate)
       left = 0.0
       right = 0.0
       previousLeft = 0.0
@@ -205,27 +342,41 @@ class EqualizerProcessor(private val stream: PlaybackStream = PlaybackStream()) 
       bands = 0
       val graphicDb = if (p.enabled) p.preampDb.toDouble() else 0.0
       val parametric = settings.activePeq
+      val replayGain = replay.gain(settings.replay) ?: 0.0
       val total = graphicDb + (headphone?.preampDb ?: 0.0) + (parametric?.preampDb ?: 0.0) +
-        (replay.gain(settings.replay) ?: 0.0)
+        replayGain
       gain = 10.0.pow(total / 20.0)
+      if (spatial != SpatialProfile.OFF) {
+        // Crossfeed side response peaks at Nyquist due to its one-frame delay.
+        val crossPeak = 1.0 + 2.0 * mix * alpha / (2.0 - alpha)
+        gain /= stage.configure(rate, settings) * crossPeak
+      } else stage.clear()
+      layers = if (spatial != SpatialProfile.OFF) DspLayer.SPATIAL else 0
+      if (mix > 0) layers = layers or DspLayer.CROSS
+      if (replayGain != 0.0) layers = layers or DspLayer.REPLAY
       if (headphone != null) {
         for (i in headphone.filters.indices) {
           val f = headphone.filters[i]
           add(rate, f.type, f.hz, f.db, f.q)
         }
       }
+      if (headphone != null && (bands > 0 || headphone.preampDb != 0.0)) layers = layers or DspLayer.AUTO
+      val autoBands = bands
       if (parametric != null) {
         for (i in parametric.filters.indices) {
           val f = parametric.filters[i]
           add(rate, f.type, f.hz, f.db, f.q)
         }
       }
+      if (parametric != null && (bands > autoBands || parametric.preampDb != 0.0)) layers = layers or DspLayer.PEQ
+      val beforeGraphic = bands
       if (p.enabled) {
         for (i in AudioEq.FREQS.indices) {
           val hz = AudioEq.FREQS[i].toDouble()
           if (hz < rate * 0.45) add(rate, FilterType.PK, hz, p.gains[i].toDouble(), 1.41)
         }
       }
+      if (bands > beforeGraphic || graphicDb != 0.0) layers = layers or DspLayer.GRAPHIC
     }
 
     // RBJ peaking and Q-based shelving biquads, normalized by a0.
@@ -282,6 +433,17 @@ class EqualizerProcessor(private val stream: PlaybackStream = PlaybackStream()) 
       return db
     }
 
+    fun pair(l: Double, r: Double) {
+      if (spatial != SpatialProfile.OFF) {
+        stage.process(l, r)
+        outLeft = process(stage.left, 0)
+        outRight = process(stage.right, 1)
+      } else {
+        outLeft = process(l, 0)
+        outRight = process(r, 1)
+      }
+    }
+
     fun process(input: Double, channel: Int): Double {
       if (dry) return input
       // Exchange only the low-passed stereo difference. Mono stays unchanged
@@ -321,9 +483,10 @@ class EqualizerProcessor(private val stream: PlaybackStream = PlaybackStream()) 
   }
 
   companion object {
-    fun curve(rate: Int, graphic: AudioEq.Params, profile: HeadphoneProfile?, effects: Effects, includeCrossfeed: Boolean = false): FloatArray {
+    fun curve(rate: Int, graphic: AudioEq.Params, profile: HeadphoneProfile?, effects: Effects,
+      includeCrossfeed: Boolean = false, crossfeedHz: Int = effects.spatial.crossfeedHz(effects.intensity)): FloatArray {
       val bank = Bank()
-      bank.prepare(rate, 2, graphic, profile, effects, ReplayTags())
+      bank.prepare(rate, 2, graphic, profile, effects, ReplayTags(), crossfeedHz = crossfeedHz)
       val top = minOf(20000.0, rate * 0.499)
       return FloatArray(129) { i ->
         val hz = 20.0 * (top / 20.0).pow(i / 128.0)

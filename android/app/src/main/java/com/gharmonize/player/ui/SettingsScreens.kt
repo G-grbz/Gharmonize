@@ -56,6 +56,8 @@ import com.gharmonize.player.BuildConfig
 import com.gharmonize.player.R
 import com.gharmonize.player.data.DownloadGroup
 import com.gharmonize.player.data.DownloadRow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 
 @Composable
@@ -239,6 +241,9 @@ fun SettingsScreen(state: AppState, theme: String, onTheme: (String) -> Unit, on
   var autoplay by remember { mutableStateOf(app.prefs.autoplay) }
   var picker by remember { mutableStateOf<String?>(null) }
   var checking by remember { mutableStateOf(false) }
+  var serverList by remember { mutableStateOf(app.prefs.servers) }
+  /** Address → "" when it answers, else the reason (after "Check connection"). */
+  var checks by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var confirmSignOut by remember { mutableStateOf(false) }
   val language = remember { com.gharmonize.player.AppLocale.saved(app) }
   val activity = LocalContext.current as? android.app.Activity
@@ -251,9 +256,16 @@ fun SettingsScreen(state: AppState, theme: String, onTheme: (String) -> Unit, on
       HorizontalDivider()
       Text(stringResource(R.string.settings_servers), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
     }
-    items(app.prefs.servers) { base ->
+    items(serverList) { base ->
       Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(base, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.weight(1f)) {
+          Text(base, style = MaterialTheme.typography.bodyMedium)
+          checks[base]?.let { reason ->
+            Text(if (reason.isEmpty()) stringResource(R.string.settings_address_ok) else stringResource(R.string.settings_address_failed, reason),
+              style = MaterialTheme.typography.bodySmall,
+              color = if (reason.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+          }
+        }
         if (base == active) Icon(FluentIcons.CheckCircle, stringResource(R.string.settings_connected), tint = MaterialTheme.colorScheme.primary)
       }
     }
@@ -263,6 +275,11 @@ fun SettingsScreen(state: AppState, theme: String, onTheme: (String) -> Unit, on
           checking = true
           app.servers.invalidate()
           state.scope.launch {
+            if (app.servers.current() != null) state.learnServers()
+            serverList = app.prefs.servers
+            checks = serverList.map { base ->
+              async(kotlinx.coroutines.Dispatchers.IO) { base to (app.servers.check(base, 4000) ?: "") }
+            }.awaitAll().toMap()
             val ok = app.servers.current()
             checking = false
             state.message(ok?.let { state.app.getString(R.string.settings_connected_to, it) } ?: state.app.getString(R.string.error_unreachable))

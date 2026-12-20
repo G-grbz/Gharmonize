@@ -45,6 +45,7 @@ import com.gharmonize.player.data.parseOnline
 import com.gharmonize.player.ui.ErrorBox
 import com.gharmonize.player.ui.FluentIcons
 import com.gharmonize.player.ui.Loading
+import com.gharmonize.player.ui.moodName
 import com.gharmonize.player.ui.rememberLoad
 import org.json.JSONArray
 import org.json.JSONObject
@@ -200,20 +201,6 @@ private fun TvMoveButton(icon: ImageVector, label: String, up: Boolean, enabled:
 // ---- moods ----------------------------------------------------------------------------------
 
 val TV_MOODS = listOf("energizing", "workout", "feel-good", "relax", "sad", "romance", "commute", "party", "focus", "sleep")
-
-@Composable
-fun moodName(preset: String): String = stringResource(when (preset) {
-  "energizing" -> R.string.mood_energizing
-  "workout" -> R.string.mood_workout
-  "feel-good" -> R.string.mood_feel_good
-  "relax" -> R.string.mood_relax
-  "sad" -> R.string.mood_sad
-  "romance" -> R.string.mood_romance
-  "commute" -> R.string.mood_commute
-  "party" -> R.string.mood_party
-  "focus" -> R.string.mood_focus
-  else -> R.string.mood_sleep
-})
 
 private fun moodColor(preset: String): Color {
   val hue = (TV_MOODS.indexOf(preset).coerceAtLeast(0) * 36f + 200f) % 360f

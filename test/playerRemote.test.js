@@ -9,7 +9,7 @@ import { tmpDir, silentLogger } from './fixtures/playerAudio.mjs'
 
 import { normalizePlayerListen, normalizePlayerPort, getPlayerListenConfig, createPlayerGate } from '../modules/player/gate.js'
 import { classifyRequest, isNetworkAllowed } from '../modules/player/network.js'
-import { parseStatus, parseServeStatus, interfaceTailscaleIps, createTailscaleProbe } from '../modules/player/tailscale.js'
+import { parseStatus, parseServeStatus, interfaceTailscaleIps, createTailscaleProbe, defaultIsDocker } from '../modules/player/tailscale.js'
 import { buildConnectInfo, lanAddresses, normalizePublicUrl, isLoopbackHost } from '../modules/player/connect.js'
 import { startPlayerService, normalizeConfig } from '../modules/player/service.js'
 import { createPlayerRouter } from '../modules/player/router.js'
@@ -51,6 +51,14 @@ test('Tailscale Funnel traffic counts as internet traffic, not home or tailnet',
   assert.equal(classifyRequest(funnel), 'public')
   assert.equal(isNetworkAllowed(classifyRequest(funnel), 'tailscale'), false)
   assert.equal(isNetworkAllowed(classifyRequest(funnel), 'any'), true)
+})
+
+test('the desktop app is not taken for a container because of its default env', () => {
+  const env = { GHARMONIZE_WEB_BINARIES_IN_DOCKER: '1' }
+  assert.equal(defaultIsDocker({ env, exists: () => false }), false)
+  assert.equal(defaultIsDocker({ env: {}, exists: (file) => file === '/.dockerenv' }), true)
+  assert.equal(defaultIsDocker({ env: {}, exists: (file) => file === '/run/.containerenv' }), true)
+  assert.equal(defaultIsDocker({ env: { KUBERNETES_SERVICE_HOST: '10.0.0.1' }, exists: () => false }), true)
 })
 
 test('tailscale status and serve output are parsed', () => {

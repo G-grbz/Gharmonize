@@ -2,8 +2,9 @@ import express from 'express'
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
-import { initializeDynamicBinaries } from './binaries.js'
+import { initializeDynamicBinaries, IS_DOCKER } from './binaries.js'
 import { rateLimit } from './rateLimit.js'
+import { RULED_SETTING_KEYS, TOOL_UPDATES_KEY, TOOL_UPDATES_DOCKER_KEY, describeRuledSetting, normalizeRuledSetting } from './settingRules.js'
 import { normalizeTrustedExecutableSetting } from './safeProcess.js'
 import { getBinariesInfo, clearBinariesInfoCache } from './binariesInfo.js'
 import { writeEnvFileSync } from './envFile.js'
@@ -63,13 +64,21 @@ const ALLOWED_KEYS = [
   'GHARMONIZE_ACCESS_MODE','GHARMONIZE_TEMP_ACCESS_ENABLED','GHARMONIZE_TEMP_ACCESS_HOURS',
   'GHARMONIZE_TEMP_ACCESS_DAYS','GHARMONIZE_TEMP_ACCESS_MONTHS','GHARMONIZE_TEMP_ACCESS_YEARS',
   'GHARMONIZE_PLAYER_ENABLED','GHARMONIZE_PLAYER_REMOTE_ACCESS','GHARMONIZE_PLAYER_LISTEN','GHARMONIZE_PLAYER_PORT','GHARMONIZE_PLAYER_TUNNEL_MODE','GHARMONIZE_PLAYER_TUNNEL_TOKEN','GHARMONIZE_PLAYER_TUNNEL_URL',
-  'GHARMONIZE_HOST'
+  'GHARMONIZE_HOST',
+  ...RULED_SETTING_KEYS
 ]
 
 // Docker/service deployments pass GHARMONIZE_HOST themselves and it outranks
 // the env file, so the listen address is read-only in Settings there.
 function isServerHostLocked() {
   return Boolean(getRuntimeEnvironmentInfo()?.hostFromDeployment)
+}
+
+// Same for the newer switches: a value passed by the deployment would win again
+// after a restart, so Settings shows it without offering to change it.
+function lockedRuledSettings() {
+  const fromDeployment = new Set(getRuntimeEnvironmentInfo()?.deploymentKeys || [])
+  return RULED_SETTING_KEYS.filter((key) => fromDeployment.has(key))
 }
 
 function applyAllowedEnvValue(key, value) {
@@ -132,6 +141,15 @@ function applyAllowedEnvValue(key, value) {
     case 'YT_SEARCH_TIMEOUT_MS': process.env.YT_SEARCH_TIMEOUT_MS = value; return;
     case 'YT_SEARCH_STAGGER_MS': process.env.YT_SEARCH_STAGGER_MS = value; return;
     case 'YOUTUBE_HOURLY_BUDGET': process.env.YOUTUBE_HOURLY_BUDGET = value; return;
+    case 'GHARMONIZE_WEB_BINARIES': process.env.GHARMONIZE_WEB_BINARIES = value; return;
+    case 'GHARMONIZE_WEB_BINARIES_IN_DOCKER': process.env.GHARMONIZE_WEB_BINARIES_IN_DOCKER = value; return;
+    case 'GHARMONIZE_UPDATE_CHECK': process.env.GHARMONIZE_UPDATE_CHECK = value; return;
+    case 'YTDLP_AUDIO_LIMIT_RATE': process.env.YTDLP_AUDIO_LIMIT_RATE = value; return;
+    case 'YTDLP_FRAGMENT_CONCURRENCY': process.env.YTDLP_FRAGMENT_CONCURRENCY = value; return;
+    case 'FILENAME_TEMPLATE': process.env.FILENAME_TEMPLATE = value; return;
+    case 'FILENAME_TEMPLATE_VIDEO': process.env.FILENAME_TEMPLATE_VIDEO = value; return;
+    case 'APPLE_TAG_FALLBACK': process.env.APPLE_TAG_FALLBACK = value; return;
+    case 'RETAG_ONLINE_METADATA': process.env.RETAG_ONLINE_METADATA = value; return;
     case 'HOMEPAGE_WIDGET_KEY': process.env.HOMEPAGE_WIDGET_KEY = value; return;
     case 'GHARMONIZE_ACCESS_MODE': process.env.GHARMONIZE_ACCESS_MODE = value; return;
     case 'GHARMONIZE_TEMP_ACCESS_ENABLED': process.env.GHARMONIZE_TEMP_ACCESS_ENABLED = value; return;
@@ -958,16 +976,23 @@ router.get('/settings', authMiddleware, rateLimit(60, 60_000), (_req, res) => {
     if (k === 'GHARMONIZE_PLAYER_TUNNEL_MODE') val = normalizeTunnelMode(getEnv(k))
     if (k === 'GHARMONIZE_PLAYER_TUNNEL_URL') val = normalizeTunnelUrl(getEnv(k))
     if (k === 'GHARMONIZE_HOST') val = describeServerHost(process.env).choice
+    if (RULED_SETTING_KEYS.includes(k)) val = describeRuledSetting(k, process.env[k])
     data[k] = val
   }
-  res.json({ settings: data, serverHost: describeServerHost(process.env, { locked: isServerHostLocked() }) })
+  res.json({
+    settings: data,
+    serverHost: describeServerHost(process.env, { locked: isServerHostLocked() }),
+    toolUpdatesKey: IS_DOCKER ? TOOL_UPDATES_DOCKER_KEY : TOOL_UPDATES_KEY,
+    lockedSettings: lockedRuledSettings()
+  })
 })
 
 // Custom Gharmonize rateLimit middleware is applied on this route.
 router.post('/settings', authMiddleware, rateLimit(30, 60_000), express.json(), (req, res) => {
   const incoming = (req.body && req.body.settings) || {}; const env = parseEnv(); const updates = {}
+  const locked = new Set(lockedRuledSettings())
   for (const k of ALLOWED_KEYS) {
-    if (!(k in incoming)) continue
+    if (!(k in incoming) || locked.has(k)) continue
     const v = incoming[k]
     if (SENSITIVE_KEYS.has(k)) { updates[k] = (!v || v === '••••••••') ? (env.get(k) || '') : String(v); continue }
     if (k === 'GHARMONIZE_FFMPEG_CHANNEL') { updates[k] = String(v || '').trim().toLowerCase() === 'master' ? 'master' : 'stable'; continue }
@@ -988,6 +1013,9 @@ router.post('/settings', authMiddleware, rateLimit(30, 60_000), express.json(), 
     if (typeof v !== 'undefined' && v !== null) updates[k] = String(v)
   }
   try {
+    for (const key of RULED_SETTING_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(updates, key)) updates[key] = normalizeRuledSetting(key, updates[key])
+    }
     if (Object.prototype.hasOwnProperty.call(updates, 'GHARMONIZE_ACCESS_MODE')) {
       updates.GHARMONIZE_ACCESS_MODE = String(updates.GHARMONIZE_ACCESS_MODE || '').trim().toLowerCase() === 'admin' ? 'admin' : 'none'
     }

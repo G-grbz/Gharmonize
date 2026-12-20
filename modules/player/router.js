@@ -510,6 +510,16 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
     if (req.query.format === 'json') return res.json({ url })
     res.redirect(302, url)
   })
+  router.get('/discover/search/:section', requireUser, rateLimit(60, 60_000), async (req, res) => {
+    const { section } = req.params
+    const data = await discovery.searchShelf(req.playerUser, section, req.query.lang)
+    if (section === 'categories') return res.json({ ...data, genres: catalog.listGenres({ userId: uid(req), limit: 60 }) })
+    if (data.items.length) return res.json(data)
+    const items = section === 'popular'
+      ? catalog.mostPlayed(uid(req), { limit: 24 })
+      : catalog.listTracks({ userId: uid(req), sort: 'recent', limit: 24 })
+    res.json({ source: 'library', items })
+  })
   router.get('/discover/moods', requireUser, (_req, res) => res.json({ items: discovery.moods() }))
   router.get('/discover/mood/:preset', requireUser, rateLimit(60, 60_000), async (req, res) => {
     res.json(await discovery.mood(req.playerUser, String(req.params.preset), { lang: req.query.lang }))

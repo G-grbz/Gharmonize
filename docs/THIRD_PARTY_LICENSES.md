@@ -19,6 +19,14 @@ The Android APK bundles a selection of AutoEQ headphone profiles. The
 [AutoEQ license and source revision](../android/app/src/main/assets/licenses/AutoEq.txt)
 are included in the APK under `assets/licenses/AutoEq.txt`.
 
+The Android binaural filters derive from Bill Gardner and Keith Martin,
+[HRTF Measurements of a KEMAR Dummy-Head Microphone](https://sound.media.mit.edu/resources/KEMAR.html),
+MIT Media Lab, 1994. Copyright 1994 by the MIT Media Laboratory. The
+authors permit free use with attribution for research or commercial use.
+The APK includes the [attribution and terms](../android/app/src/main/assets/licenses/KEMAR.txt).
+The [offline preparation script](../android/scripts/prepare-hrtf.py) verifies
+the original archive and derives two rate-specific sets of stereo filters.
+
 ---
 
 ## License Text Locations

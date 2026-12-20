@@ -280,7 +280,7 @@ fun SearchScreen(state: AppState) {
     if (q.isEmpty()) history = runCatching { state.api.searchHistory() }.getOrNull() ?: history
   }
   LaunchedEffect(query) {
-    if (q.isEmpty()) { local = null; online = null; mixes = null; playlists = emptyList(); return@LaunchedEffect }
+    if (q.isEmpty()) { onlineLoading = false; local = null; online = null; mixes = null; playlists = emptyList(); return@LaunchedEffect }
     delay(300)
     local = runCatching { state.api.search(q) }.getOrNull()
     onlineLoading = true
@@ -304,6 +304,7 @@ fun SearchScreen(state: AppState) {
     runCatching { focus.requestFocus() }
     keyboard?.show()
   }
+  val discovery = if (q.isEmpty()) rememberSearchDiscovery(state, lang) else null
   val selection = rememberSongSelection("search")
   SelectionScaffold(state, local?.tracks.orEmpty().take(10), selection, q) { pad ->
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = pad)) {
@@ -318,9 +319,11 @@ fun SearchScreen(state: AppState) {
         modifier = Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus),
       )
     }
-    if (q.isEmpty()) {
+    if (discovery != null) {
+      item("discovery") { SearchDiscovery(state, discovery) }
       history?.let { h -> searchHistorySection(state, h, onChange = { history = it }, onOpen = { field = TextFieldValue(it, selection = TextRange(it.length)); keyboard?.hide() }, onFill = ::fill) }
     }
+    if (discovery != null) return@LazyColumn
     local?.let { r ->
       if (r.tracks.isEmpty() && r.albums.isEmpty() && r.artists.isEmpty()) item { EmptyText(stringResource(R.string.search_no_local)) }
       if (r.artists.isNotEmpty()) item { ShelfRow(stringResource(R.string.artists), r.artists) { _, a -> ArtistCard(state, a, onPick = libraryPick("artist", a.id)) } }

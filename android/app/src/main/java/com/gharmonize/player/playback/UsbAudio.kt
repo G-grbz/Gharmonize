@@ -34,6 +34,17 @@ data class OutputPcm(val rate: Int, val encoding: Int, val mask: Int) {
 internal fun isUsbOutput(type: Int, sink: Boolean) = sink &&
   (type == AudioDeviceInfo.TYPE_USB_DEVICE || type == AudioDeviceInfo.TYPE_USB_HEADSET)
 
+// A generic USB device or Bluetooth A2DP sink might be a speaker.
+// Only enable binaural processing automatically on unambiguous routes.
+internal fun headphoneRoute(type: Int?) = when (type) {
+  AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+  AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET -> true
+  else -> false
+}
+
+internal fun needsHeadphoneConfirmation(type: Int?) =
+  type == AudioDeviceInfo.TYPE_USB_DEVICE || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+
 enum class Exclusive { OFF, REQUESTED, ACTIVE, UNAVAILABLE }
 
 internal fun outputIdentity(type: Int, name: String, address: String): String {
@@ -55,7 +66,17 @@ data class UsbState(
   val exclusive: Exclusive = Exclusive.OFF,
   val bypass: Boolean = false,
   val mixerAccepted: Boolean = false,
-)
+  val hrtfBudget: Boolean = true,
+  val confirmedRouteId: Int = 0,
+  val activeIntensity: Int = 0,
+  val layers: Int = 0,
+  val activeSpatial: SpatialProfile = SpatialProfile.OFF,
+) {
+  val confirmedHeadphones get() = confirmedRouteId != 0 && confirmedRouteId == routed?.id
+  // A new AudioTrack can replace the last one on the same DAC. Another
+  // output needs its own answer, which is then remembered for that device.
+  internal fun confirmationFor(id: Int?) = if (id == null || id == confirmedRouteId) confirmedRouteId else 0
+}
 
 /** Owned by the app, attached to PlaybackService only while the session exists. */
 @OptIn(UnstableApi::class)
@@ -69,15 +90,35 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
   private val manager = context.getSystemService(AudioManager::class.java)!!
   private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
-  private val current = MutableStateFlow(UsbState())
+  private val budget = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == false &&
+    Runtime.getRuntime().availableProcessors() >= 2
+  private val current = MutableStateFlow(UsbState(hrtfBudget = budget))
   val state = current.asStateFlow()
-  internal val stream = PlaybackStream()
+  internal val stream = PlaybackStream().apply {
+    hrtfBudget = budget
+    confirmedRoute = { current.value.let { if (it.confirmedHeadphones) it.routed?.id ?: 0 else 0 } }
+  }
+
+  fun confirmHeadphones(enabled: Boolean) {
+    val s = current.value
+    val route = s.routed ?: return
+    if (!needsHeadphoneConfirmation(route.type)) return
+    prefs.setHeadphones(identity(route), enabled)
+    current.value = s.copy(confirmedRouteId = if (enabled) route.id else 0)
+  }
   private val level = MutableStateFlow(0)
   val limiter = level.asStateFlow()
 
   // Use the service's existing progress tick. Only publish a changed tenth
   // of a dB while the signal path is visible.
   fun updateMeter() {
+    val spatial = stream.activeSpatial
+    val layers = stream.layers
+    val intensity = stream.activeIntensity
+    val s = current.value
+    if (s.output != null && (s.activeSpatial != spatial || s.activeIntensity != intensity ||
+        s.layers != layers || s.hrtfBudget != stream.hrtfBudget))
+      current.value = s.copy(activeSpatial = spatial, activeIntensity = intensity, layers = layers, hrtfBudget = stream.hrtfBudget)
     if (!stream.metering) return
     level.value = if (player?.isPlaying == true) (200 * kotlin.math.log10(stream.reduction)).toInt() else 0
   }
@@ -105,14 +146,19 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
     AudioEq.bypass = false
     useProfile("")
     stream.info = StreamInfo()
+    stream.hrtfBudget = budget
     stream.reduction = 1.0
-    current.value = UsbState()
+    current.value = UsbState(hrtfBudget = budget)
     player = null
     cancelFade = null
   }
 
   override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refresh()
-  override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refresh()
+  override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+    val s = current.value
+    if (removedDevices.any { it.id == s.confirmedRouteId }) current.value = s.copy(confirmedRouteId = 0)
+    refresh()
+  }
 
   private fun refresh() {
     val main = player ?: return
@@ -137,8 +183,10 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
     if (device != null && old.devices.none { it.id == device.id }) return
     setBypass(false, persist = false)
     cancelFade?.invoke()
+    stream.routeId = 0
+    stream.headphones = false
     main.setPreferredAudioDevice(device)
-    current.value = current.value.copy(device = device, routed = null, exclusive = Exclusive.OFF)
+    current.value = current.value.copy(device = device, routed = null, confirmedRouteId = 0, exclusive = Exclusive.OFF)
     loadDevice(device)
     refreshRoute()
   }
@@ -151,9 +199,11 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
     current.value = current.value.copy(profileKey = key, remembered = remembered)
   }
 
+  private fun identity(device: AudioDeviceInfo) = outputIdentity(device.type, device.productName.toString(),
+    if (Build.VERSION.SDK_INT >= 28) device.address.orEmpty() else "")
+
   private fun loadDevice(device: AudioDeviceInfo?) {
-    val address = if (Build.VERSION.SDK_INT >= 28) device?.address.orEmpty() else ""
-    val key = device?.let { outputIdentity(it.type, it.productName.toString(), address) }.orEmpty()
+    val key = device?.let(::identity).orEmpty()
     if (key == current.value.profileKey) return
     useProfile(key)
     if (device != null && device.id == current.value.device?.id && prefs.rememberedBypass) {
@@ -171,7 +221,11 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
 
   private fun observeRoute(device: AudioDeviceInfo?) {
     if (device == null || current.value.routed?.id == device.id) return
-    current.value = current.value.copy(routed = device)
+    stream.routeId = device.id
+    stream.headphones = headphoneRoute(device.type)
+    val old = current.value
+    val known = needsHeadphoneConfirmation(device.type) && prefs.isHeadphones(identity(device))
+    current.value = old.copy(routed = device, confirmedRouteId = if (known) device.id else old.confirmationFor(device.id))
     if (current.value.device == null) loadDevice(device)
   }
 
@@ -185,7 +239,11 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
       if (player?.isPlaying != true || state.exclusive == Exclusive.ACTIVE) return
       val actual = runCatching { active.routedDevice }.getOrNull()
       if (actual != null) observeRoute(actual)
-      else if (state.routed != null) current.value = state.copy(routed = null)
+      else if (state.routed != null) {
+        stream.routeId = 0
+        stream.headphones = false
+        current.value = state.copy(routed = null)
+      }
       if (actual != null && (state.device == null || actual.id == state.device.id)) return
       if (attempts < 4) handler.postDelayed(this, 100L shl attempts++)
     }
@@ -200,6 +258,8 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
   private fun watch(next: AudioTrack?) {
     handler.removeCallbacks(routeCheck)
     runCatching { track?.removeOnRoutingChangedListener(routingListener) }
+    stream.routeId = 0
+    stream.headphones = false
     track = next
     if (next == null) return
     current.value = current.value.copy(routed = null)
@@ -261,6 +321,7 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
       main.skipSilenceEnabled = previousSkip
     }
     AudioEq.bypass = enabled
+    if (enabled) stream.activeSpatial = SpatialProfile.OFF
     if (persist) prefs.rememberedBypass = enabled
     current.value = old.copy(bypass = enabled, mixerAccepted = false, exclusive = Exclusive.OFF)
     if (old.exclusive == Exclusive.ACTIVE || old.exclusive == Exclusive.REQUESTED) restartOutput()
@@ -301,7 +362,10 @@ class UsbAudio(context: Context) : AudioDeviceCallback(), AnalyticsListener, Pla
       clearMixer()
       watch(null)
       val s = current.value
-      current.value = s.copy(output = null, mixerAccepted = false, routed = null,
+      stream.layers = 0
+      stream.activeSpatial = SpatialProfile.OFF
+      current.value = s.copy(activeSpatial = SpatialProfile.OFF, activeIntensity = 0, layers = 0, output = null,
+        confirmedRouteId = 0, mixerAccepted = false, routed = null,
         exclusive = if (s.exclusive == Exclusive.ACTIVE) Exclusive.REQUESTED else s.exclusive)
     }
   }

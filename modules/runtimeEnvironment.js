@@ -48,7 +48,8 @@ export function initializeRuntimeEnvironment({ env = process.env, cwd = process.
   // A listen address set by the deployment (Docker compose, service unit) wins
   // over the env file, so Settings must not offer to change it.
   const hostFromDeployment = String(inherited.GHARMONIZE_HOST ?? '').trim() !== '';
-  const result = { dataDir: env.DATA_DIR, userEnv, defaultEnv, hostFromDeployment };
+  const deploymentKeys = Object.keys(inherited).filter((key) => String(inherited[key] ?? '').trim() !== '');
+  const result = { dataDir: env.DATA_DIR, userEnv, defaultEnv, hostFromDeployment, deploymentKeys };
   if (env === process.env) initialized = result;
   return result;
 }

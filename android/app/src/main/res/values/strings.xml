@@ -103,6 +103,12 @@
   <string name="remove">Remove</string>
   <string name="repeat">Repeat</string>
   <string name="retry">Try again</string>
+  <string name="browse_new">New releases</string>
+  <string name="browse_popular">Popular</string>
+  <string name="browse_categories">Moods &amp; genres</string>
+  <string name="browse_new_music">New music</string>
+  <string name="browse_top_songs">Popular songs</string>
+  <string name="browse_empty">Nothing here yet. Try another category.</string>
   <string name="search_hint">Tracks, albums, artists, links</string>
   <string name="search_recent">Recent searches</string>
   <string name="search_clear">Clear</string>
@@ -117,6 +123,8 @@
   <string name="settings_not_connected">Not connected yet</string>
   <string name="settings_quality_mobile">Streaming quality on mobile data</string>
   <string name="settings_quality_wifi">Streaming quality on Wi-Fi</string>
+  <string name="settings_address_ok">Reachable</string>
+  <string name="settings_address_failed">Not reachable: %1$s</string>
   <string name="settings_servers">Server addresses</string>
   <string name="settings_language">Language</string>
   <string name="settings_language_hint">Home, recommendations and moods follow this language. App texts are available in Turkish and English.</string>

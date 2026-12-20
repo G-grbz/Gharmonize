@@ -97,6 +97,18 @@ class Api(private val servers: ServerManager, private val prefs: Prefs, private 
   suspend fun home(): JSONObject = get("/home")
   /** round: bumped by the refresh button for another pick of artists today. */
   suspend fun discover(lang: String, round: Int = 0): JSONObject = get("/discover?lang=${enc(lang)}&round=$round")
+
+  suspend fun searchShelf(section: String, lang: String): JSONObject = try {
+    get("/discover/search/${enc(section)}?lang=${enc(lang)}")
+  } catch (e: ApiException) {
+    // A phone can be updated before the server that hosts its library.
+    if (e.status != 404) throw e
+    when (section) {
+      "categories" -> JSONObject().put("genres", get("/genres?limit=60").optJSONArray("items"))
+      "popular" -> get("/history/top?limit=24").put("source", "library")
+      else -> get("/tracks?sort=recent&limit=24").put("source", "library")
+    }
+  }
   suspend fun search(q: String): SearchResult {
     val o = get("/search?q=${enc(q)}&limit=30")
     return SearchResult(o.optJSONArray("tracks").mapObjects(::parseTrack), o.optJSONArray("albums").mapObjects(::parseAlbum), o.optJSONArray("artists").mapObjects(::parseArtist))

@@ -418,6 +418,28 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
     return { enabled: true, shelves: annotator.shelves(shelves, user.id), partial: partial || warming.size > 0, generatedAt: now(), lang: safeLang }
   }
 
+  // Only fetch the selected search shelf. Share provider caches with Home,
+  // and add library badges after the cache lookup for this user.
+  async function searchShelf(user, section, lang) {
+    if (section === 'categories') return { moods: enabled('youtube') ? MOOD_PRESETS : [] }
+    const locale = normalizeLang(lang, normalizeLang(process.env.YT_LANG))
+    let load
+    if (section === 'new') {
+      if (enabled('youtube')) load = () => cache.wrap(`yt:releases:${locale}`, TTL.ytDiscover, () => youtube.newReleases({ lang: locale }))
+      else if (enabled('spotify')) load = sp.newReleases
+    } else if (section === 'popular') {
+      if (enabled('deezer')) {
+        const chart = DEEZER_COUNTRY_CHARTS[locale]
+        load = chart ? async () => (await dz.playlist(chart.id))?.tracks : dz.chartTracks
+      } else if (enabled('youtube')) load = () => yt.discover('popular', locale)
+    } else throw new DiscoveryError('UNKNOWN_SHELF', 'Unknown search section.', 404)
+
+    const { shelves } = await runBuilders(load ? [load] : [])
+    const kind = section === 'new' ? 'album' : 'track'
+    const items = shelves.filter((item) => item.kind === kind).slice(0, 24)
+    return { source: 'online', items: annotator.items(items, user.id) }
+  }
+
   async function mood(user, preset, { lang } = {}) {
     if (!MOOD_PRESETS.includes(preset)) throw new DiscoveryError('UNKNOWN_MOOD', 'Unknown mood.', 404)
     if (!enabled('youtube')) return { preset, items: [] }
@@ -886,5 +908,5 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
     return { id: String(id), albums: await dz.artistAlbums(id) }
   }
 
-  return { discover, mood, onlineAlbum, albumMissing, onlinePlaylist, onlineArtist, onlineArtistTracks, onlineArtistGaps, artistPhotoUrl, rememberArtistPhoto, artistMixes, artistReleases, seedArtists, mixSuggestions, radioSuggestions, autoplayRelated, moods: () => MOOD_PRESETS }
+  return { discover, searchShelf, mood, onlineAlbum, albumMissing, onlinePlaylist, onlineArtist, onlineArtistTracks, onlineArtistGaps, artistPhotoUrl, rememberArtistPhoto, artistMixes, artistReleases, seedArtists, mixSuggestions, radioSuggestions, autoplayRelated, moods: () => MOOD_PRESETS }
 }

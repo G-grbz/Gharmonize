@@ -35,27 +35,63 @@ function linkCard(url) {
       : h('span', { class: 'muted small', text: t('player.downloads.notAllowed') }))
 }
 
-// Nothing typed: what you picked from earlier searches (covers, like
-// YouTube Music's "Recent searches"), the texts you searched for, then
-// moods and genres to browse.
-function browse(root, fillInput) {
+// Keep the active shelf independent of history. Clearing a query or switching
+// cards must never let a late provider response replace the current results.
+function browse(root, fillInput, signal) {
+  const shortcuts = h('div', { class: 'search-shortcuts' })
+  const slot = h('div', { class: 'search-discovery', 'aria-live': 'polite' })
   const recent = h('div', { class: 'search-recent' })
-  root.append(recent)
+  root.append(shortcuts, slot, recent)
   loadSearchHistory().then((history) => {
-    if (!recent.isConnected) return
-    paintHistory(recent, history, fillInput)
+    if (!signal.aborted) paintHistory(recent, history, fillInput)
   }).catch(() => {})
-  const moods = h('div')
-  const genres = h('div')
-  root.append(moods, genres)
-  if (app.providers.includes('youtube')) {
-    get('/discover/moods').then((res) => {
-      if (res.items?.length) moods.append(h('section', { class: 'section' }, h('h2', { class: 'section-title', text: t('player.home.moods') }), h('div', { class: 'tile-grid tile-grid--moods' }, res.items.map(moodTile))))
-    }).catch(() => {})
+
+  const choices = [
+    ['new', 'sparkles', t('player.search.newReleases')],
+    ['popular', 'chart', t('player.search.popular')],
+    ['categories', 'heart', t('player.search.categories')]
+  ]
+  const pending = new Map()
+  let selected
+  for (const [key, glyph, label] of choices) {
+    shortcuts.append(h('button', {
+      type: 'button', class: 'search-shortcut', dataset: { key },
+      onclick: () => { if (key !== selected) select(key) }
+    }, icon(glyph, { size: 26 }), h('span', { text: label })))
   }
-  get('/genres', { limit: 60 }).then((res) => {
-    if (res.items?.length) genres.append(h('section', { class: 'section' }, h('h2', { class: 'section-title', text: t('player.search.browseGenres') }), h('div', { class: 'tile-grid' }, res.items.map(genreTile))))
-  }).catch(() => {})
+
+  async function select(key) {
+    selected = key
+    for (const el of shortcuts.children) el.setAttribute('aria-pressed', String(el.dataset.key === key))
+    clear(slot).append(skeletonShelf(5))
+    if (!pending.has(key)) {
+      pending.set(key, get(`/discover/search/${key}`, { lang: document.documentElement.lang || 'en' }, { signal }))
+    }
+    let data
+    try { data = await pending.get(key) } catch {
+      pending.delete(key)
+      if (!signal.aborted && key === selected) {
+        clear(slot).append(h('button', { class: 'btn', type: 'button', text: t('player.common.retry'), onclick: () => select(key) }))
+      }
+      return
+    }
+    if (signal.aborted || key !== selected) return
+    clear(slot)
+    if (key === 'categories') {
+      if (data.moods?.length) slot.append(h('section', { class: 'section' }, h('h2', { class: 'section-title', text: t('player.home.moods') }), h('div', { class: 'tile-grid tile-grid--moods' }, data.moods.map(moodTile))))
+      if (data.genres?.length) slot.append(h('section', { class: 'section' }, h('h2', { class: 'section-title', text: t('player.search.browseGenres') }), h('div', { class: 'tile-grid' }, data.genres.map(genreTile))))
+    } else if (data.items?.length) {
+      const local = data.source === 'library'
+      const title = key === 'new'
+        ? t(local ? 'player.home.newTracks' : 'player.search.newMusic')
+        : t(local ? 'player.home.allTimeTop' : 'player.search.topSongs')
+      const card = local ? trackCard : onlineCard
+      const context = { label: title, route: '/search' }
+      slot.append(shelf({ title, items: data.items, render: (item, i) => card(item, data.items, i, context) }))
+    }
+    if (!slot.childElementCount) slot.append(h('p', { class: 'muted', text: t('player.search.browseEmpty') }))
+  }
+  select('new')
 }
 
 function historyCard(entry) {
@@ -309,7 +345,8 @@ export async function render(_name, _params, query) {
     clear(body)
     if (!q) {
       tabs.remove()
-      browse(body, fillInput)
+      onlineController = new AbortController()
+      browse(body, fillInput, onlineController.signal)
       return
     }
     root.insertBefore(tabs, body)

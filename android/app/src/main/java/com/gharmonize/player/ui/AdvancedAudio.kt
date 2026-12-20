@@ -63,12 +63,15 @@ internal fun SignalPath(state: AppState, usb: UsbState, graphic: AudioEq.Params,
       val effects by AudioTools.effects.collectAsState()
       val pcm = usb.output
       val layers = mutableListOf<String>()
-      if (!usb.bypass) {
-        profile?.let { layers += "AutoEQ · ${it.model}" }
-        if (graphic.enabled) layers += "EQ · " + stringResource(eqPresetLabel(preset))
-        if (effects.activePeq != null) layers += "PEQ"
-        source.tags.gain(effects.replay)?.let { layers += "ReplayGain %+.1f dB".format(it) }
-        if (effects.crossfeed != Crossfeed.OFF && pcm?.let { Integer.bitCount(it.mask) } == 2) layers += "Crossfeed"
+      if (!usb.bypass && pcm != null && usb.layers != 0) {
+        if (usb.activeSpatial != SpatialProfile.OFF)
+          layers += stringResource(R.string.spatial_title) + " · " + stringResource(usb.activeSpatial.title)
+        if (usb.layers and DspLayer.CROSS != 0) layers += "Crossfeed"
+        if (usb.layers and DspLayer.REPLAY != 0)
+          source.tags.gain(effects.replay)?.let { layers += "ReplayGain %+.1f dB".format(it) }
+        if (usb.layers and DspLayer.AUTO != 0) profile?.let { layers += "AutoEQ · ${it.model}" }
+        if (usb.layers and DspLayer.PEQ != 0) layers += "PEQ"
+        if (usb.layers and DspLayer.GRAPHIC != 0) layers += "EQ · " + stringResource(eqPresetLabel(preset))
       }
       val codec = when (source.codec) {
         "mpeg" -> "MP3"
@@ -94,10 +97,13 @@ internal fun SignalPath(state: AppState, usb: UsbState, graphic: AudioEq.Params,
           Small(stringResource(R.string.audio_source))
           Text(input.ifBlank { stringResource(R.string.audio_wait) })
           Small("↓  Media3 / ExoPlayer")
-          Text(layers.joinToString(" + ").ifEmpty { stringResource(R.string.audio_dry) })
-          if (layers.isNotEmpty()) LimiterLevel(controller)
           Small("↓  " + stringResource(R.string.audio_track))
           Text(if (pcm == null) stringResource(R.string.audio_wait) else "${rateLabel(pcm.rate)} · ${encodingLabel(pcm.encoding)}")
+          if (layers.isEmpty()) Small(stringResource(R.string.audio_dry))
+          else {
+            layers.forEach { Text("↓  $it") }
+            LimiterLevel(controller)
+          }
           if (pcm != null && source.rate > 0 && source.rate != pcm.rate) Small(stringResource(R.string.audio_resampled))
           Small(if (usb.exclusive == Exclusive.ACTIVE) "↓  AAudio Exclusive" else "↓  Android AudioTrack")
           when {
@@ -145,7 +151,13 @@ internal fun AdvancedAudio(state: AppState, usb: UsbState, graphic: AudioEq.Para
 
   Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     val rate = usb.output?.rate?.takeIf { it > 0 } ?: 48000
-    ResponseCurve(rate, graphic, auto, effects, usb.output?.let { Integer.bitCount(it.mask) == 2 } ?: true)
+    val stereo = usb.output?.let { Integer.bitCount(it.mask) == 2 } ?: true
+    val binaural = usb.activeSpatial == SpatialProfile.BINAURAL_HRTF
+    val crossfeedHz = usb.activeSpatial.crossfeedHz(usb.activeIntensity)
+    ResponseCurve(rate, graphic, auto, effects, stereo && !binaural, crossfeedHz)
+    if (effects.spatial != SpatialProfile.OFF) Small(stringResource(R.string.spatial_curve))
+    if (usb.activeSpatial == effects.spatial && usb.spatialStatus(effects) == SpatialStatus.ACTIVE)
+      SpatialResponse(rate, effects)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Text(stringResource(R.string.peq_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
       Switch(checked = peq != null && effects.peqEnabled, enabled = peq != null,
@@ -191,7 +203,14 @@ internal fun AdvancedAudio(state: AppState, usb: UsbState, graphic: AudioEq.Para
     Small(stringResource(R.string.replay_help))
     HorizontalDivider()
     Text("Crossfeed", style = MaterialTheme.typography.titleMedium)
-    Small(stringResource(R.string.crossfeed_hint))
+    Small(stringResource(when {
+      effects.crossfeed == Crossfeed.OFF -> R.string.eq_off
+      binaural -> R.string.spatial_cross
+      usb.output == null -> R.string.audio_wait
+      !stereo -> R.string.spatial_cross_stereo
+      crossfeedHz < 700 -> R.string.spatial_cross_bass
+      else -> R.string.crossfeed_hint
+    }))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       Crossfeed.entries.forEach { level ->
         FilterChip(effects.crossfeed == level, { save(effects.copy(crossfeed = level)) }, {
@@ -245,11 +264,11 @@ private fun FilterDialog(original: EqFilter?, close: () -> Unit, apply: (EqFilte
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun ResponseCurve(rate: Int, graphic: AudioEq.Params, auto: HeadphoneProfile?, effects: Effects, stereo: Boolean) {
+private fun ResponseCurve(rate: Int, graphic: AudioEq.Params, auto: HeadphoneProfile?, effects: Effects, stereo: Boolean, crossfeedHz: Int) {
   val points = remember(rate, graphic, auto, effects.activePeq) { EqualizerProcessor.curve(rate, graphic, auto, effects) }
-  val direct = remember(points, stereo, effects.crossfeed) {
+  val direct = remember(points, stereo, effects.crossfeed, crossfeedHz) {
     if (stereo && effects.crossfeed != Crossfeed.OFF)
-      EqualizerProcessor.curve(rate, graphic, auto, effects, includeCrossfeed = true) else null
+      EqualizerProcessor.curve(rate, graphic, auto, effects, includeCrossfeed = true, crossfeedHz = crossfeedHz) else null
   }
   val peak = max(points.maxOf { abs(it) }, direct?.maxOf { abs(it) } ?: 0f)
   val scale = max(12f, ceil(peak / 6f) * 6)

@@ -1,0 +1,12 @@
+Bill Gardner and Keith Martin, MIT Media Lab, 1994
+HRTF Measurements of a KEMAR Dummy-Head Microphone
+https://sound.media.mit.edu/resources/KEMAR.html
+https://sound.media.mit.edu/resources/KEMAR/diffuse.zip
+
+Copyright 1994 by the MIT Media Laboratory.
+The authors allow unrestricted use free of charge with citation of the
+authors for research and commercial applications.
+
+Gharmonize derives short stereo filters from the diffuse-field measurement
+at 30 degrees azimuth, 0 degrees elevation. See android/scripts/prepare-hrtf.py.
+The authors do not endorse this derived implementation.

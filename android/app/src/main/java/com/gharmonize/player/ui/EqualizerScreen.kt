@@ -76,7 +76,7 @@ private fun dbLabel(db: Float): String = (if (db > 0) "+" else "") + (if (db % 1
 fun EqualizerScreen(state: AppState) {
   val prefs = state.app.prefs
   val usb by state.app.usbAudio.state.collectAsState()
-  var advanced by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+  var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
   var params by remember(usb.profileKey, usb.remembered) { mutableStateOf(AudioEq.params) }
   var preset by remember(usb.profileKey, usb.remembered) { mutableStateOf(AudioEq.preset) }
   fun save(next: AudioEq.Params, presetId: String = preset) {
@@ -94,12 +94,15 @@ fun EqualizerScreen(state: AppState) {
     }
     AudioSettings(state, usb, p, preset)
     if (usb.bypass) return@Column
-    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      FilterChip(!advanced, { advanced = false }, { Text(stringResource(R.string.audio_basic)) })
-      FilterChip(advanced, { advanced = true }, { Text(stringResource(R.string.audio_advanced)) })
+    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      FilterChip(tab == 0, { tab = 0 }, { Text(stringResource(R.string.audio_basic)) })
+      FilterChip(tab == 1, { tab = 1 }, { Text(stringResource(R.string.audio_advanced)) })
+      FilterChip(tab == 2, { tab = 2 }, { Text(stringResource(R.string.spatial_title)) })
     }
-    if (advanced) {
-      androidx.compose.runtime.key(usb.profileKey, usb.remembered) { AdvancedAudio(state, usb, params) }
+    if (tab != 0) {
+      androidx.compose.runtime.key(usb.profileKey, usb.remembered) {
+        if (tab == 1) AdvancedAudio(state, usb, params) else SpatialSettings(state, usb)
+      }
       return@Column
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

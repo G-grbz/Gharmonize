@@ -163,14 +163,24 @@ class PlaybackService : MediaLibraryService() {
     val dataSource = Offline.playbackFactory(this, stream)
     buildPlayer = { main ->
       val controller = if (main) app.usbAudio else null
-      val audio = controller?.stream ?: PlaybackStream()
+      val audio = controller?.stream ?: PlaybackStream().apply {
+        hrtfBudget = app.usbAudio.stream.hrtfBudget
+        confirmedRoute = app.usbAudio.stream.confirmedRoute
+      }
       val renderers = object : DefaultRenderersFactory(this) {
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-          DefaultAudioSink.Builder(context)
+          object : androidx.media3.exoplayer.audio.ForwardingAudioSink(DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(true)
             .setAudioOutputProvider(EqOutputProvider(context, audio, controller))
             .setAudioProcessors(arrayOf(EqualizerProcessor(audio)))
-            .build()
+            .build()) {
+            // MediaCodecAudioRenderer signals a processed stream change here,
+            // even for gapless items sharing one AudioTrack and PCM format.
+            override fun handleDiscontinuity() {
+              audio.boundary++
+              super.handleDiscontinuity()
+            }
+          }
       }
       ExoPlayer.Builder(this, renderers)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
@@ -268,6 +278,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+      (application as App).servers.preferHome()
       skipFade = false
       val h = helper
       if (h != null && !handingOver) {

@@ -48,6 +48,25 @@ Library paths refer to folders on the server. In Docker, use a mounted container
 path such as `/music`, rather than the corresponding host path. The process
 running Gharmonize needs read access to these folders.
 
+### Explore from Search
+
+Leave the search box empty on Android or the web to browse **New releases**,
+**Popular** or **Moods & genres** above your search history. New music opens
+singles and albums. Popular shows a chart, and the third card lets you pick
+a mood or a genre from your library. Start typing to see search results.
+
+The server loads only the selected section. When online discovery is off or
+a source is unavailable, the first two cards show recent library additions
+and your most played tracks. Library genres remain available.
+
+### Recently played tracks
+
+The web and Android players share one list. A track appears after a reported
+listen of at least 30 seconds, or half the track for songs under a minute.
+If the duration is unknown, the threshold is 30 seconds. Skipping quickly or
+seeking to the end leaves the previous order intact. The server applies the
+same filter to existing history and keeps skip statistics.
+
 ## Connect devices on your home network
 
 The desktop application normally listens only on its own computer. Enable
@@ -121,6 +140,54 @@ headphone profile again when you switch pairs.
 | **Advanced → Parametric EQ** | Add a peak or shelf filter and set frequency, gain and Q. The switch bypasses your filters without deleting them. |
 | **Advanced → ReplayGain** | Choose track or album gain. Album mode falls back to track gain. Playback level stays unchanged when the stream has no usable gain tags. |
 | **Advanced → Crossfeed** | Blend low frequencies between stereo channels. The dashed line shows the direct channel response for a signal on one side. |
+
+### Spatial Audio
+
+Open **Settings → Equalizer → Spatial Audio** and tap a card. The intensity
+slider applies when released. During playback the selected card shows
+**Active** and the intensity once the audio processor has completed the
+transition. A selected card alone only indicates your preference. For an
+audible comparison, use a stereo recording and switch between Binaural HRTF
+and Off at the same volume. Profiles with a room also change recordings
+whose two channels are nearly identical. Zero and **Off · Stereo** leave the spatial
+stage out of the signal path, including its level. You can still use the
+other effects. **Remember settings for this output** also stores the spatial
+profile and intensity.
+
+| Profile | Sound and intended use |
+| --- | --- |
+| Cinema Wide | A clearly wider stage with steady vocals and a medium room, for films and concerts. |
+| Resonance | A large hall with a long, soft tail for live music and orchestras. |
+| Precision | Clearly wider instruments above the bass without any room, for acoustic music. |
+| Immersive Bass | Boosts centered bass, reduces low-frequency stereo differences, spreads higher frequencies and adds a short room. |
+| Warm Studio | Softens treble, fills out vocals and adds a small room, for jazz. |
+| Reference | Gently emphasizes centered midrange for dialogue and orchestral music. The subtlest profile. |
+| Binaural HRTF | Two virtual speakers at ±55° in a room, with generic measured ear responses. Intended for headphones. |
+
+Spatial Audio works independently of the graphic EQ. It needs stereo 16-bit
+or float PCM and never changes the stream rate. The six standard profiles
+work at 8–384 kHz. Binaural HRTF uses native 44.1 or 48 kHz PCM. On an
+unidentified USB DAC or Bluetooth A2DP connection, confirm that you are
+wearing headphones. The app remembers the answer for that device until you
+turn the switch off.
+Built-in speakers do not enable HRTF. Unsupported formats, missing routing
+information and processing limits leave the other effects available. The
+screen explains why a selected profile is inactive.
+
+HRTF replaces Crossfeed while active. Switching away restores the saved
+Crossfeed setting. With Cinema Wide and Resonance, the Crossfeed cutoff
+moves from 700 Hz toward 200 Hz as intensity rises. The saved mix remains
+in effect for bass while more of the lower midrange stays separated.
+Bit-Perfect bypasses both effects together with the rest
+of the app DSP. In DSP mode the processing order is spatial audio, compatible
+Crossfeed, combined preamp and ReplayGain, AutoEQ, parametric EQ, graphic EQ
+and the existing limiter. **Show signal path** reports the active stages.
+
+The **Advanced** graph shows the EQ and its preamps. Open **Show spatial
+response** during playback for a separate table of the direct spatial sound
+and its level, without room reflections. It shows center and stereo difference, or the two ears
+for a left-only HRTF input. Magnitudes in dB do not describe timing or limiter
+action. See [implementation and measurements](ANDROID_SPATIAL.md).
 
 **Crossfade** overlaps the end of one song with the beginning of the next.
 **Crossfeed** changes the stereo image within a song. You can use both together.

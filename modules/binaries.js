@@ -11,6 +11,7 @@ import { archivedFfmpegCandidates, compatibilityFfmpegAssets, ffmpegSdkTier, nve
 import { assertPathWithinAny } from "./security.js";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { areWebBinariesEnabled } from "./settingRules.js";
 import {
   isSameYtDlpRelease,
   normalizeYtDlpVersion,
@@ -34,12 +35,10 @@ const PACKAGED_BIN_DIR = resourcesPath
   ? path.join(resourcesPath, "bin")
   : null;
 const DEV_BIN_DIR = path.resolve(__dirname, "..", "build", "bin");
-const IS_DOCKER = fs.existsSync("/.dockerenv");
-const WEB_BINARIES_IN_DOCKER = process.env.GHARMONIZE_WEB_BINARIES_IN_DOCKER === "1";
-const WEB_BINARIES_ENABLED = IS_DOCKER
-  ? WEB_BINARIES_IN_DOCKER || process.env.GHARMONIZE_WEB_BINARIES === "1"
-  : process.env.GHARMONIZE_WEB_BINARIES !== "0";
-const WEB_FORCE_DOCKER_OVERRIDE = IS_DOCKER && WEB_BINARIES_IN_DOCKER;
+export const IS_DOCKER = fs.existsSync("/.dockerenv");
+// Read live: the switch in Settings applies to the next refresh or restart.
+const webBinariesEnabled = () => areWebBinariesEnabled(process.env, { inDocker: IS_DOCKER });
+const webForceDockerOverride = () => IS_DOCKER && process.env.GHARMONIZE_WEB_BINARIES_IN_DOCKER === "1";
 const WEB_TIMEOUT_MS = Math.max(1000, Number(process.env.GHARMONIZE_WEB_TIMEOUT_MS || 5000));
 const WEB_TTL_MS = Math.max(60_000, Number(process.env.GHARMONIZE_WEB_TTL_MS || (6 * 60 * 60 * 1000)));
 const HTTP_HEADERS = {
@@ -241,7 +240,7 @@ export function getBinaryRuntimeEnv(extraEnv = {}) {
 
 // Resolves a managed runtime binary from the persistent web cache.
 function resolveManagedCacheBin(baseName) {
-  if (!WEB_BINARIES_ENABLED) return null;
+  if (!webBinariesEnabled()) return null;
 
   const toolKey = baseName === "yt-dlp" ? "ytdlp" : baseName;
   const meta = readJsonFile(WEB_META_FILE, {});
@@ -301,14 +300,14 @@ function createDynamicBinariesStatus() {
   }
 
   return {
-    webEnabled: WEB_BINARIES_ENABLED,
+    webEnabled: webBinariesEnabled(),
     active: false,
-    phase: WEB_BINARIES_ENABLED ? "idle" : "disabled",
+    phase: webBinariesEnabled() ? "idle" : "disabled",
     currentTool: null,
     currentToolLabel: "",
     message: "",
     startedAt: null,
-    completedAt: WEB_BINARIES_ENABLED ? null : Date.now(),
+    completedAt: webBinariesEnabled() ? null : Date.now(),
     updatedAt: Date.now(),
     tools
   };
@@ -335,7 +334,7 @@ function resetDynamicBinariesStatus(force = false) {
   dynamicBinariesStatus.startedAt = Date.now();
   dynamicBinariesStatus.updatedAt = Date.now();
 
-  if (!WEB_BINARIES_ENABLED) {
+  if (!webBinariesEnabled()) {
     dynamicBinariesStatus.message = "Web-managed binaries are disabled";
     return;
   }
@@ -2020,7 +2019,7 @@ export async function initializeDynamicBinaries(options = {}) {
 
   initPromise = (async () => {
     const result = {
-      webEnabled: WEB_BINARIES_ENABLED,
+      webEnabled: webBinariesEnabled(),
       forced: force,
       cacheDir: WEB_CACHE_DIR,
       ffmpegPath: FFMPEG_BIN,
@@ -2047,7 +2046,7 @@ export async function initializeDynamicBinaries(options = {}) {
       result.ytdlpPath = YTDLP_BIN;
       result.denoPath = DENO_BIN;
 
-      if (!WEB_BINARIES_ENABLED) {
+      if (!webBinariesEnabled()) {
         updateDynamicBinariesStatus({
           active: false,
           phase: "disabled",
@@ -2076,7 +2075,7 @@ export async function initializeDynamicBinaries(options = {}) {
         if (
           preferNativeInDocker &&
           IS_DOCKER &&
-          !WEB_FORCE_DOCKER_OVERRIDE &&
+          !webForceDockerOverride() &&
           isExecutable(currentPath)
         ) {
           return false;
@@ -2282,8 +2281,8 @@ export function debugBinaries() {
   console.log("[binaries] PACKAGED_BIN_DIR:", PACKAGED_BIN_DIR);
   console.log("[binaries] DEV_BIN_DIR:", DEV_BIN_DIR);
   console.log("[binaries] WEB_CACHE_DIR:", WEB_CACHE_DIR);
-  console.log("[binaries] WEB_BINARIES_ENABLED:", WEB_BINARIES_ENABLED);
-  console.log("[binaries] WEB_FORCE_DOCKER_OVERRIDE:", WEB_FORCE_DOCKER_OVERRIDE);
+  console.log("[binaries] webBinariesEnabled:", webBinariesEnabled());
+  console.log("[binaries] webForceDockerOverride:", webForceDockerOverride());
   console.log("[binaries] FFMPEG_BIN:", FFMPEG_BIN);
   console.log("[binaries] FFPROBE_BIN:", FFPROBE_BIN);
   console.log("[binaries] MKVMERGE_BIN:", MKVMERGE_BIN);

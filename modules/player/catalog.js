@@ -16,6 +16,7 @@ export class CatalogError extends Error {
 const VISIBLE = visibleSql('t', '$uid')
 const MAX_LIMIT = 500
 const HISTORY_CAP_PER_USER = 20000
+const PLAY_THRESHOLD_MS = 30_000
 const MAX_PLAYLIST_TRACKS = 10000
 
 export function clampLimit(value, fallback = 50, max = MAX_LIMIT) {
@@ -421,8 +422,8 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
     if (!track) throw new CatalogError('NOT_FOUND', 'Track not found.', 404)
     const played = Math.max(0, Math.min(Math.floor(Number(playedMs) || 0), 24 * 60 * 60 * 1000))
     const durationMs = (Number(track.duration) || 0) * 1000
-    const counted = Boolean(completed) || played >= 30_000 || (durationMs > 0 && played >= durationMs * 0.5)
-    const skipped = !counted && played < 30_000
+    const counted = Boolean(completed) || played >= PLAY_THRESHOLD_MS || (durationMs > 0 && played >= durationMs * 0.5)
+    const skipped = !counted
     const ts = now()
     transaction(db, () => {
       q('INSERT INTO play_history (user_id, track_id, played_at, played_ms, completed, context, device_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -441,9 +442,12 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
   }
 
   function recentlyPlayed(userId, { limit } = {}) {
+    // Filter each listen before MAX so a quick replay cannot move a song up.
+    // Seeking to the end can set completed even after just a few seconds.
     const rows = q(`SELECT ${TRACK_COLUMNS}, ${favoriteExpr('track', 't.id')} AS favorite, MAX(h.played_at) AS last_played_at
       FROM play_history h JOIN tracks t ON t.id = h.track_id
       WHERE h.user_id = $uid AND ${VISIBLE}
+        AND (h.played_ms >= ${PLAY_THRESHOLD_MS} OR (t.duration > 0 AND h.played_ms >= t.duration * 1000 * 0.5))
       GROUP BY t.id ORDER BY last_played_at DESC LIMIT $limit`).all({ $uid: Number(userId), $limit: clampLimit(limit, 30) * 3 })
     // Copies of the same song (one per downloaded playlist) show once.
     return uniqueSongs(rows).slice(0, clampLimit(limit, 30)).map(serializeTrack)

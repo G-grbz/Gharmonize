@@ -18,7 +18,11 @@ data class Effects(
   val replay: ReplayMode = ReplayMode.OFF,
   val crossfeed: Crossfeed = Crossfeed.OFF,
   val peqEnabled: Boolean = true,
+  val spatial: SpatialProfile = SpatialProfile.OFF,
+  val intensity: Int = 70,
 ) {
+  // Resolve immutable measurement tables on the settings thread, never in queueInput.
+  internal val hrtf: HrtfSource? = if (spatial == SpatialProfile.BINAURAL_HRTF && intensity > 0) Kemar else null
   val activePeq get() = if (peqEnabled) parametric else null
 }
 
@@ -29,7 +33,8 @@ object AudioTools {
   fun load(prefs: Prefs) {
     val manual = prefs.parametric?.let { runCatching { ProfileFile.read(it) }.getOrNull() }
     active.value = Effects(manual, ReplayMode.entries.firstOrNull { it.name == prefs.replay } ?: ReplayMode.OFF,
-      Crossfeed.entries.firstOrNull { it.name == prefs.crossfeed } ?: Crossfeed.OFF, prefs.peqEnabled)
+      Crossfeed.entries.firstOrNull { it.name == prefs.crossfeed } ?: Crossfeed.OFF, prefs.peqEnabled,
+      SpatialProfile.saved(prefs.spatial), prefs.spatialIntensity)
   }
 
   fun update(prefs: Prefs, next: Effects) {
@@ -38,6 +43,8 @@ object AudioTools {
     if (next.peqEnabled != old.peqEnabled) prefs.peqEnabled = next.peqEnabled
     if (next.replay != old.replay) prefs.replay = next.replay.name
     if (next.crossfeed != old.crossfeed) prefs.crossfeed = next.crossfeed.name
+    if (next.spatial != old.spatial) prefs.spatial = next.spatial.name
+    if (next.intensity != old.intensity) prefs.spatialIntensity = next.intensity
     active.value = next
   }
 }
@@ -117,8 +124,27 @@ data class StreamInfo(val codec: String = "", val rate: Int = 0, val encoding: I
   }
 }
 
+internal object DspLayer {
+  const val CROSS = 1
+  const val REPLAY = 2
+  const val AUTO = 4
+  const val PEQ = 8
+  const val GRAPHIC = 16
+  const val SPATIAL = 32
+}
+
 // Each player (including the crossfade helper) has its own track metadata.
 class PlaybackStream {
+  @Volatile internal var headphones = false
+  @Volatile internal var routeId = 0
+  // Only the permission is shared with the helper, never audio or filter state.
+  internal var confirmedRoute: () -> Int = { 0 }
+  internal val onHeadphones get() = headphones || (routeId != 0 && routeId == confirmedRoute())
+  @Volatile internal var hrtfBudget = true
+  @Volatile internal var boundary = 0
+  @Volatile internal var layers = 0
+  @Volatile internal var activeIntensity = 0
+  @Volatile internal var activeSpatial = SpatialProfile.OFF
   @Volatile var info = StreamInfo()
   @Volatile var metering = false
   @Volatile var reduction = 1.0

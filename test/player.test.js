@@ -356,10 +356,13 @@ test('player end-to-end: setup, login, catalog, search, stream, personal data', 
   assert.equal(r.body.counted, true)
   r = await call('POST', '/history', { body: { trackId: single.id, playedMs: 300 } })
   assert.equal(r.body.skipped, true)
+  r = await call('GET', '/history/recent?limit=1')
+  assert.deepEqual(r.body.items.map((item) => item.id), [firstTrack.id])
   r = await call('GET', '/home')
   const shelfIds = r.body.shelves.map((s) => s.id)
   for (const id of ['recently-played', 'recently-added', 'liked', 'all-time-top', 'genres']) assert.ok(shelfIds.includes(id), `home has ${id}`)
   assert.equal(r.body.shelves.find((s) => s.id === 'liked').items[0].id, firstTrack.id)
+  assert.deepEqual(r.body.shelves.find((s) => s.id === 'recently-played').items.map((item) => item.id), [firstTrack.id])
   assert.equal(r.body.shelves.find((s) => s.id === 'all-time-top').items[0].playCount, 1)
 
   // Playlists.

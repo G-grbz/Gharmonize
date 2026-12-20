@@ -8,6 +8,8 @@ Gharmonize supports two binary workflows for its runtime dependencies: **ffmpeg*
 
 - Default behavior outside Docker, unless you explicitly disable it
 - Enabled in the provided Docker deployment through `GHARMONIZE_WEB_BINARIES_IN_DOCKER=1`
+- Switched in Settings → Advanced → "Update tools automatically" (`GHARMONIZE_WEB_BINARIES` outside Docker, `GHARMONIZE_WEB_BINARIES_IN_DOCKER` in Docker); read-only there when the container or service sets the variable itself
+- When off, the downloaded copies are not used: install the tools on the system or set their paths
 - Checks and refreshes **ffmpeg**, **ffprobe**, **mkvmerge**, **yt-dlp**, and **deno** at startup
 - Uses BtbN **release-branch/stable** FFmpeg builds by default instead of `master-latest`
 - Stages a new FFmpeg/ffprobe pair as a candidate, validates it, and only then promotes it

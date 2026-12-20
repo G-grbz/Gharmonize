@@ -202,6 +202,35 @@ test('stat helpers', () => {
   assert.deepEqual(listenerTraits({ hours: Array(24).fill(0), plays: 0, uniqueArtists: 0 }), [])
 })
 
+test('recent tracks ignore fast skips before ordering and limiting Android and web history', async (t) => {
+  const { db, run } = await seed(t)
+  let time = NOW
+  const catalog = createCatalog(db, { now: () => ++time })
+  const listen = (trackId, playedMs, context, completed = false) =>
+    catalog.recordPlay(2, { trackId, playedMs, context, completed })
+  const recent = (limit) => catalog.recentlyPlayed(2, { limit }).map((item) => item.id)
+  run('UPDATE tracks SET duration = 40 WHERE id = 2')
+  run('UPDATE tracks SET duration = NULL WHERE id = 3')
+  listen(1, 29_999, 'android')
+  listen(2, 19_999, 'web')
+  listen(3, 1_000, 'android')
+  listen(4, 2_000, 'web', true) // Seek near the end.
+  assert.deepEqual(recent(), [])
+  assert.equal(db.prepare('SELECT skip_count FROM play_stats WHERE user_id = 2 AND track_id = 1').get().skip_count, 1)
+
+  listen(1, 30_000, 'web')
+  const firstListen = time
+  listen(2, 20_000, 'android')
+  listen(1, 1_500, 'android')
+  for (let id = 5; id <= 10; id++) listen(id, 2_000, 'web')
+  assert.deepEqual(recent(1), [2])
+  assert.deepEqual(recent(), [2, 1])
+  assert.equal(catalog.recentlyPlayed(2)[1].lastPlayedAt, firstListen)
+  listen(3, 30_000, 'android')
+  assert.deepEqual(recent(), [3, 2, 1])
+  assert.deepEqual(catalog.recentlyPlayed(1), [])
+})
+
 test('copies of one song show once in recent, top, mixes and stats', async (t) => {
   const { db, run, play } = await seed(t)
   // Track 41 is a second file of "Rocky 0" (e.g. from another playlist folder).

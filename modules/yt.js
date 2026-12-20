@@ -3218,6 +3218,16 @@ function filterDiscoverItemsForLocale(items = [], { preset, lang } = {}) {
 // Reads queryless regional discovery feeds for the ytlive preset buttons.
 const discoverRequestsInFlight = new Map();
 
+// Search highlights singles and albums. The existing "new" preset intentionally
+// browses music videos and is still used by the other discovery screens.
+export function getYouTubeMusicNewReleases({ lang, limit = 24 } = {}) {
+  return fetchYouTubeMusicBrowseDiscover({
+    browseId: "FEmusic_new_releases_albums", targetType: "album",
+    lang, limit: normalizeSearchLimit(limit), useCookies: false,
+    timeoutMs: 6000, continuationPages: 0
+  });
+}
+
 export async function discoverYouTubeContent(options = {}) {
   const lang = normalizeDiscoverLang(options.lang);
   const normalized = {

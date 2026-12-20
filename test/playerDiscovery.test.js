@@ -60,6 +60,10 @@ function createFakeSources() {
   const youtube = {
     name: 'youtube',
     available: () => true,
+    async newReleases({ lang }) {
+      count(`releases:${lang}`)
+      return [{ provider: 'youtube', kind: 'album', id: 'MPREnew', title: 'New single', artist: 'Artist', url: 'https://music.youtube.com/browse/MPREnew' }]
+    },
     async home() {
       count('ytHome')
       if (youtube.hang) return new Promise(() => {})
@@ -234,6 +238,31 @@ test('discover: personal shelves from your library, then global shelves, all bad
   assert.deepEqual(country.titleVars, { country: 'TR' }, 'Turkish UI gets the Top Turkey chart')
   for (const id of ['yt-popular', 'yt-new', 'yt-local', 'yt-playlists', 'dz-chart-albums', 'dz-chart-artists', 'dz-chart-playlists']) assert.ok(ids.includes(id), id)
   assert.ok(!ids.includes('sp-new-releases'), 'Spotify shelves need credentials')
+})
+
+test('empty search loads only its selected shelf and falls back to the visible library', async (t) => {
+  const { call, admin, fake } = await setup(t)
+  const read = async (section) => (await call('GET', `/discover/search/${section}?lang=tr-TR`, { token: admin })).body
+  assert.equal((await call('GET', '/discover/search/new')).status, 401)
+  assert.equal((await call('GET', '/discover/search/invalid', { token: admin })).status, 404)
+  const first = await read('new')
+  assert.equal(first.source, 'online')
+  assert.deepEqual(first.items.map((item) => item.kind), ['album'])
+  assert.deepEqual(await read('new'), first)
+  assert.equal(fake.calls['releases:tr'], 1)
+  assert.equal(fake.calls.ytHome, undefined)
+  assert.equal(fake.calls['ytDiscover:new'], undefined)
+  assert.equal((await read('popular')).items[0].kind, 'track')
+  const categories = await read('categories')
+  assert.ok(categories.moods.includes('focus'))
+  assert.ok(categories.genres.some((g) => g.name === 'Pop'))
+  await call('PATCH', '/admin/config', { token: admin, body: { discoveryEnabled: false } })
+  const local = await read('new')
+  assert.equal(local.source, 'library')
+  assert.ok(local.items.length)
+  assert.deepEqual((await read('categories')).moods, [])
+  await call('POST', '/history', { token: admin, body: { trackId: local.items[0].id, playedMs: 60_000 } })
+  assert.deepEqual((await read('popular')).items.map((item) => item.id), [local.items[0].id])
 })
 
 test('discover is cached, survives outages and never waits for a hanging source', async (t) => {
