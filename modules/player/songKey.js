@@ -97,3 +97,16 @@ export function uniqueSongs(rows, pick = (r) => ({ title: r.title, artist: r.art
     return true
   })
 }
+
+// "Wake Up - Single", "Wake Up (EP)", "Wake Up [Deluxe Edition]" → "wake up".
+// Stores label the same release differently; the base title is what counts.
+export const EDITION_RE = /\s*(?:[-–—:]\s*(?:single|ep|e\.p\.)|[([{]\s*(?:single|ep|e\.p\.|deluxe(?:\s+(?:edition|version))?|expanded(?:\s+edition)?|remaster(?:ed)?(?:\s+\d{4})?|\d{4}\s+remaster(?:ed)?|bonus track version|special edition)\s*[)\]}])\s*$/i
+export function albumBaseKey(title) {
+  let text = String(title || '').trim()
+  for (let i = 0; i < 3; i++) {
+    const next = text.replace(EDITION_RE, '').trim()
+    if (next === text) break
+    text = next
+  }
+  return normalizeKey(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}

@@ -7,20 +7,25 @@
 import { normalizeKey } from './scanner.js'
 import { artistCreditNames } from './songKey.js'
 import { transaction } from './db.js'
+import { namesakesOf } from './namesakes.js'
 
 const UNKNOWN_ARTIST = 'Unknown Artist'
 // Bumped when the way credits are split changes: existing songs are then
 // linked again once, at start.
 const CREDITS_VERSION = '1'
 const SETTING_KEY = 'artist_credits_version'
+const SONG_COLUMNS = 'id, artist_id, artist_name, album_artist, album_id, album_title, title, label, artist_profile'
+const songInfo = (tr) => ({ label: tr.label, profile: tr.artist_profile, title: tr.album_title || tr.title })
 
 export const NOT_LINKED_ARTIST_SQL = (alias = 'artists') =>
   `NOT EXISTS (SELECT 1 FROM tracks WHERE tracks.artist_id = ${alias}.id)
       AND NOT EXISTS (SELECT 1 FROM albums WHERE albums.artist_id = ${alias}.id)
       AND NOT EXISTS (SELECT 1 FROM track_artists WHERE track_artists.artist_id = ${alias}.id)
-      AND NOT EXISTS (SELECT 1 FROM favorites WHERE favorites.item_type = 'artist' AND favorites.item_id = ${alias}.id)`
+      AND NOT EXISTS (SELECT 1 FROM favorites WHERE favorites.item_type = 'artist' AND favorites.item_id = ${alias}.id)
+      AND NOT EXISTS (SELECT 1 FROM artist_rules WHERE artist_rules.artist_id = ${alias}.id)`
 
 export function createArtistCredits(db, { now = () => Date.now() } = {}) {
+  const namesakes = namesakesOf(db)
   const stmt = {
     artistByKey: db.prepare('SELECT id FROM artists WHERE name_key = ?'),
     insertArtist: db.prepare('INSERT INTO artists (name, name_key, created_at) VALUES (?, ?, ?)'),
@@ -28,25 +33,31 @@ export function createArtistCredits(db, { now = () => Date.now() } = {}) {
     link: db.prepare('INSERT OR IGNORE INTO track_artists (track_id, role, artist_id, position) VALUES (?, ?, ?, ?)')
   }
 
-  function ensureArtist(name) {
+  // `song`: { label, title, profile } of the song or release, which tells
+  // artists who share the name apart.
+  function ensureArtist(name, song = null) {
     const clean = String(name || '').trim() || UNKNOWN_ARTIST
     const key = normalizeKey(clean) || normalizeKey(UNKNOWN_ARTIST)
+    const own = song && namesakes.pick(key, song)?.artistId
+    if (own) return own
     const row = stmt.artistByKey.get(key)
     if (row) return row.id
     return Number(stmt.insertArtist.run(clean, key, now()).lastInsertRowid)
   }
 
   // "A & B" splits when both are artists here already.
-  const knownInDb = (name) => Boolean(stmt.artistByKey.get(normalizeKey(name)))
+  const knownInDb = (name) => Boolean(stmt.artistByKey.get(normalizeKey(name))) || namesakes.isSplit(normalizeKey(name))
 
   function namesOf(credit, isKnown = knownInDb) {
     return artistCreditNames(credit, { isKnown })
   }
 
   /** Artist ids of a song: { artistId, albumArtistId, ids: { song: [...], album: [...] } }. */
-  function resolve(artistName, albumArtist, isKnown = knownInDb) {
-    const song = [...new Set(namesOf(artistName || UNKNOWN_ARTIST, isKnown).map(ensureArtist))]
-    const album = albumArtist ? [...new Set(namesOf(albumArtist, isKnown).map(ensureArtist))] : []
+  function resolve(artistName, albumArtist, isKnown = knownInDb, info = null) {
+    // The store profile in the tags is the first artist's.
+    const ensure = (name, i) => ensureArtist(name, info && { ...info, profile: i === 0 ? info.profile : null })
+    const song = [...new Set(namesOf(artistName || UNKNOWN_ARTIST, isKnown).map(ensure))]
+    const album = albumArtist ? [...new Set(namesOf(albumArtist, isKnown).map(ensure))] : []
     return { artistId: song[0], albumArtistId: album[0] ?? song[0], ids: { song, album } }
   }
 
@@ -71,12 +82,12 @@ export function createArtistCredits(db, { now = () => Date.now() } = {}) {
       const isKnown = (name) => known.has(normalizeKey(name))
 
       const setArtist = db.prepare('UPDATE tracks SET artist_id = ? WHERE id = ?')
-      const songs = db.prepare(`SELECT id, artist_id, artist_name, album_artist FROM tracks
+      const songs = db.prepare(`SELECT ${SONG_COLUMNS} FROM tracks
         ${onlyAmpersand ? "WHERE artist_name LIKE '% & %' OR album_artist LIKE '% & %'" : ''}`).all()
       if (onlyAmpersand && !songs.length) return
       const linked = db.prepare('SELECT role, artist_id FROM track_artists WHERE track_id = ? ORDER BY role, position')
       for (const tr of songs) {
-        const r = resolve(tr.artist_name, tr.album_artist, isKnown)
+        const r = resolve(tr.artist_name, tr.album_artist, isKnown, songInfo(tr))
         if (r.artistId !== tr.artist_id) { setArtist.run(r.artistId, tr.id); changed = true }
         const before = linked.all(tr.id).map((l) => `${l.role}:${l.artist_id}`).join(',')
         const after = [...r.ids.song.map((id) => `0:${id}`), ...r.ids.album.map((id) => `1:${id}`)].join(',')
@@ -89,7 +100,10 @@ export function createArtistCredits(db, { now = () => Date.now() } = {}) {
         FROM albums a JOIN artists ar ON ar.id = a.artist_id`).all()
       const sameAlbum = db.prepare('SELECT id FROM albums WHERE title_key = ? AND artist_id = ? AND id != ?')
       for (const al of albums) {
-        const target = ensureArtist(namesOf(al.credit || al.name, isKnown)[0])
+        const first = namesOf(al.credit || al.name, isKnown)[0]
+        // Namesakes: their songs decide (relinkNamesakes), not the name alone.
+        if (namesakes.isSplit(normalizeKey(first))) continue
+        const target = ensureArtist(first)
         if (target === al.artist_id) continue
         changed = true
         const into = sameAlbum.get(al.title_key, target, al.id)
@@ -125,6 +139,43 @@ export function createArtistCredits(db, { now = () => Date.now() } = {}) {
     return { changed }
   }
 
+  // After the rules of a shared name changed: every song crediting it, and
+  // its albums, move to the artist they belong to. An album whose songs all
+  // move keeps its likes. Runs inside the caller's transaction.
+  function relinkNamesakes(nameKey) {
+    const ids = namesakes.members(nameKey).map((m) => m.id)
+    const list = ids.map(() => '?').join(',')
+    const songs = db.prepare(`SELECT DISTINCT ${SONG_COLUMNS} FROM tracks WHERE artist_id IN (${list})
+      OR id IN (SELECT track_id FROM track_artists WHERE artist_id IN (${list}))
+      OR album_id IN (SELECT id FROM albums WHERE artist_id IN (${list}))`).all(...ids, ...ids, ...ids)
+    const album = db.prepare('SELECT * FROM albums WHERE id = ?')
+    const sameAlbum = db.prepare('SELECT id FROM albums WHERE title_key = ? AND artist_id = ?')
+    const addAlbum = db.prepare('INSERT INTO albums (title, title_key, artist_id, year, genre, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    const setSong = db.prepare('UPDATE tracks SET artist_id = ?, album_id = ? WHERE id = ?')
+    const moved = new Map()
+    for (const tr of songs) {
+      const r = resolve(tr.artist_name, tr.album_artist, knownInDb, songInfo(tr))
+      let albumId = tr.album_id
+      const from = albumId ? album.get(albumId) : null
+      const owner = tr.album_artist ? r.albumArtistId : r.artistId
+      if (from && from.artist_id !== owner) {
+        albumId = sameAlbum.get(from.title_key, owner)?.id ??
+          Number(addAlbum.run(from.title, from.title_key, owner, from.year, from.genre, from.created_at).lastInsertRowid)
+        moved.set(from.id, albumId)
+      }
+      setSong.run(r.artistId, albumId, tr.id)
+      link(tr.id, r.ids)
+    }
+    for (const [from, to] of moved) {
+      if (db.prepare('SELECT 1 FROM tracks WHERE album_id = ?').get(from)) continue
+      db.prepare(`INSERT OR IGNORE INTO favorites (user_id, item_type, item_id, created_at)
+        SELECT user_id, 'album', ?, created_at FROM favorites WHERE item_type = 'album' AND item_id = ?`).run(to, from)
+      db.prepare("DELETE FROM favorites WHERE item_type = 'album' AND item_id = ?").run(from)
+      db.prepare('DELETE FROM albums WHERE id = ?').run(from)
+    }
+    return songs.length
+  }
+
   // Once per CREDITS_VERSION: every song, at start.
   function migrate() {
     const done = db.prepare('SELECT value FROM settings WHERE key = ?').get(SETTING_KEY)?.value
@@ -134,5 +185,5 @@ export function createArtistCredits(db, { now = () => Date.now() } = {}) {
     return result
   }
 
-  return { resolve, link, migrate, relink, ensureArtist }
+  return { resolve, link, migrate, relink, relinkNamesakes, ensureArtist }
 }

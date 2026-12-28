@@ -489,7 +489,7 @@ private fun TvHome(nav: TvNav) {
         }
         "artists" -> {
           val artists = items.mapObjects(::parseArtist)
-          add(TvHomeRow("h-$n-$id", group, title) { TvRow(title, artists) { _, a -> TvCard(a.name, "", a.artwork, round = true, placeholder = FluentIcons.Person) { nav.go(TvRoute.Artist(a.id)) } } })
+          add(TvHomeRow("h-$n-$id", group, title) { TvRow(title, artists) { _, a -> TvCard(a.name, a.note, a.artwork, round = true, placeholder = FluentIcons.Person) { nav.go(TvRoute.Artist(a.id)) } } })
         }
       }
     }
@@ -598,13 +598,14 @@ private fun TvArtist(nav: TvNav, id: Long) {
         Spacer(Modifier.width(28.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
           Text(artist.name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+          if (artist.note.isNotBlank()) Text(artist.note, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
           Text(stringResource(R.string.count_songs, artist.trackCount), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 8.dp)) {
             TvButton(stringResource(R.string.play), FluentIcons.PlayArrow, primary = true, modifier = Modifier.focusRequester(playFocus)) { nav.play(tracks, 0) }
             TvButton(stringResource(R.string.shuffle), FluentIcons.Shuffle) { nav.play(tracks, 0, shuffle = true) }
           }
           // Under the buttons, so its late arrival never moves them.
-          TvArtistBio(artist.name, null)
+          TvArtistBio(artist.name, null, artistId = artist.id)
         }
       }
     }

@@ -17,6 +17,8 @@ import { createDownloadBridge } from './bridge.js'
 import { createAccess } from './access.js'
 import { createOnlineCache } from './onlineCache.js'
 import { createAnnotator } from './annotate.js'
+import { createArtistSplit } from './artistSplit.js'
+import { namesakesOf } from './namesakes.js'
 import { createDiscovery } from './discovery.js'
 import { createYouTubeMusicMixReader } from './ytMusicMix.js'
 import { createDeezerSource, createYouTubeSource, createSpotifySource, createAppleSource } from './discoverySources.js'
@@ -153,7 +155,7 @@ export async function startPlayerService({ env = process.env, logger = console, 
   const downloadCore = core || createCoreAdapter({ logger, readYouTubeMusicMix })
   const mappedLinks = async (url) => (await downloadCore.mappedLinks?.(url)) || []
   const bridge = createDownloadBridge({ db, core: downloadCore, scanner, matcher, catalog, getConfig, getDownloadTarget: libraries.downloadTarget, getUpgradeTarget: libraries.upgradeTarget, mappedLinks, logger, pollMs: bridgePollMs })
-  const annotator = createAnnotator({ matcher, bridge, catalog, mappedLinks })
+  const annotator = createAnnotator({ matcher, bridge, catalog, mappedLinks, namesakes: namesakesOf(db) })
   const searchHistory = createSearchHistory(db, { catalog, annotator })
   const sources = discoverySources || { deezer: createDeezerSource(), youtube: createYouTubeSource({ readYouTubeMusicMix }), spotify: createSpotifySource({ env }), apple: createAppleSource() }
   const discovery = createDiscovery({
@@ -164,9 +166,10 @@ export async function startPlayerService({ env = process.env, logger = console, 
     logger,
     sources,
     artistPhotos,
+    artistOfProfile: catalog.artistOfProfile,
     ...discoveryOptions
   })
-  artistPhotos.setResolver((name) => discovery.artistPhotoUrl(name))
+  artistPhotos.setResolver((name, artistId) => discovery.artistPhotoUrl(name, artistId))
   const biography = createBiography({ cache: onlineCache, env, logger, ...(discoveryOptions.biographyFetch ? { fetchImpl: discoveryOptions.biographyFetch } : {}) })
 
   const later = (fn, ms) => {
@@ -261,7 +264,8 @@ export async function startPlayerService({ env = process.env, logger = console, 
     updateTimer.unref?.()
     timers.add(updateTimer)
   }
-  const context = { db, auth, access, libraries, catalog, scanner, artwork, stream, waveform, lyrics, matcher, online, bridge, onlineCache, annotator, discovery, biography, follows, releases, health, appUpdate, getConfig, updateConfig, logger, connectInfo, listener, tunnel, tunnelOrigin: tunnelListener, mixes, stats, searchHistory }
+  const artistSplit = createArtistSplit(db, { scanner, discovery, logger, onlineEnabled: () => config.discoveryEnabled && config.onlineProviders.includes('deezer'), onChange: () => { artwork.invalidate(); mixes.invalidate() } })
+  const context = { artistSplit, db, auth, access, libraries, catalog, scanner, artwork, stream, waveform, lyrics, matcher, online, bridge, onlineCache, annotator, discovery, biography, follows, releases, health, appUpdate, getConfig, updateConfig, logger, connectInfo, listener, tunnel, tunnelOrigin: tunnelListener, mixes, stats, searchHistory }
   router = createPlayerRouter(context, routerOptions)
   // Do not block start-up on a cloudflared download.
   await listener.apply()

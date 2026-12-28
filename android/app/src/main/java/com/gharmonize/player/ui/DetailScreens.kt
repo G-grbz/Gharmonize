@@ -104,7 +104,7 @@ fun ArtistScreen(state: AppState, id: Long, preOnline: JSONObject? = null) {
   val data = rememberLoad("artist", id) { state.api.artist(id) }
   val onlineName = data.value?.name
   val onlineLoad = rememberLoad("artist-online", id, onlineName, preOnline != null) {
-    preOnline ?: onlineName?.let { n -> runCatching { state.api.onlineArtist(null, n) }.getOrNull() }
+    preOnline ?: onlineName?.let { n -> runCatching { state.api.onlineArtist(null, n, id) }.getOrNull() }
   }
   val online = remember(onlineLoad.value) { onlineLoad.value?.let(::OnlineArtistRows) }
   var sort by rememberSaveable(id) { mutableStateOf("album") }
@@ -114,7 +114,7 @@ fun ArtistScreen(state: AppState, id: Long, preOnline: JSONObject? = null) {
   var onlineOpened by rememberSaveable(id) { mutableStateOf(false) }
   val onlineSongsLoad = rememberLoad("artist-online-songs", id, onlineOpened, data.value?.name) {
     val n = data.value?.name
-    if (onlineOpened && n != null) state.api.onlineArtistTracks(n) else null
+    if (onlineOpened && n != null) state.api.onlineArtistTracks(n, id) else null
   }
   val onlinePicked = remember(id) { androidx.compose.runtime.mutableStateListOf<String>() }
   val selection = rememberSongSelection(id)
@@ -130,9 +130,9 @@ fun ArtistScreen(state: AppState, id: Long, preOnline: JSONObject? = null) {
       val fans = online?.fans?.takeIf { it > 0 }?.let { stringResource(R.string.fans_count, java.text.NumberFormat.getIntegerInstance().format(it)) }
       // Biography inside the header, under the buttons (waits for the online
       // answer so it can use the exact Deezer artist).
-      HeaderBlock(artist.artwork, stringResource(R.string.kind_artist), artist.name,
+      HeaderBlock(artist.artwork, listOf(stringResource(R.string.kind_artist), artist.note).filter { it.isNotBlank() }.joinToString(" · "), artist.name,
         listOfNotNull(stringResource(R.string.count_songs, artist.trackCount), fans).joinToString(" · "), round = true,
-        footer = { if (!onlineLoad.loading) ArtistBio(state, artist.name, online?.artist?.takeIf { it.provider == "deezer" }?.id) }) {
+        footer = { if (!onlineLoad.loading) ArtistBio(state, artist.name, online?.artist?.takeIf { it.provider == "deezer" && it.id.isNotBlank() }?.id, artist.id) }) {
         // Play / shuffle every song once the full list is there.
         PlayShuffle(state, songs.value ?: (artist.topTracks + artist.singles))
         // Follow: new albums and singles of this artist are announced.
@@ -153,7 +153,7 @@ fun ArtistScreen(state: AppState, id: Long, preOnline: JSONObject? = null) {
       }
     }
     // "Complete the discography" (only when something is missing).
-    onlineLoad.value?.let { o -> item(key = "gaps") { DiscographyCard(state, o, artist.name, quietWhenComplete = true) } }
+    onlineLoad.value?.let { o -> item(key = "gaps") { DiscographyCard(state, o, artist.name, quietWhenComplete = true, artistId = artist.id) } }
     if (artist.topTracks.isNotEmpty()) {
       item { SectionTitle(stringResource(R.string.popular)) }
       itemsIndexed(artist.topTracks, key = { _, t -> "top-${t.id}" }) { i, _ -> TrackRow(state, artist.topTracks, i, selection = selection) }
@@ -304,8 +304,8 @@ fun OnlineAlbumScreen(state: AppState, item: OnlineItem) {
 }
 
 @Composable
-fun OnlineArtistScreen(state: AppState, id: String?, name: String?) {
-  val data = rememberLoad("online-artist", id, name) { state.api.onlineArtist(id, name) }
+fun OnlineArtistScreen(state: AppState, id: String?, name: String?, artistId: Long? = null) {
+  val data = rememberLoad("online-artist", id, name, artistId) { state.api.onlineArtist(id, name, artistId) }
   val o = data.value
   val rows = remember(o) { o?.let(::OnlineArtistRows) }
   // In the library: one page for both.
@@ -319,9 +319,9 @@ fun OnlineArtistScreen(state: AppState, id: String?, name: String?) {
     val title = artist?.title ?: name.orEmpty()
     item {
       val fans = rows.fans.takeIf { it > 0 }?.let { stringResource(R.string.fans_count, java.text.NumberFormat.getIntegerInstance().format(it)) }
-      HeaderBlock(artist?.artworkUrl, stringResource(R.string.kind_artist) + " · " + rows.provider, title,
+      HeaderBlock(artist?.artworkUrl, listOf(stringResource(R.string.kind_artist), artist?.artistNote.orEmpty(), rows.provider).filter { it.isNotBlank() }.joinToString(" · "), title,
         listOfNotNull(fans).joinToString(" · "), round = true,
-        footer = { ArtistBio(state, title, artist?.id?.takeIf { artist.provider == "deezer" }) }) {
+        footer = { ArtistBio(state, title, artist?.id?.takeIf { artist.provider == "deezer" && it.isNotBlank() }, artist?.namesakeId) }) {
         val playable = rows.top.indexOfFirst { it.libraryTrackId != null || it.previewUrl != null }
         if (playable >= 0) FilledIconButton(onClick = { state.playOnline(rows.top, playable) }) { Icon(FluentIcons.PlayArrow, stringResource(R.string.play)) }
         // Follow works for artists with no songs here yet too (new releases are announced).
@@ -330,7 +330,7 @@ fun OnlineArtistScreen(state: AppState, id: String?, name: String?) {
           followBusy = true
           state.scope.launch {
             try {
-              following = state.api.setOnlineArtistFollowed(title, artist?.id?.takeIf { artist.provider == "deezer" }, next)
+              following = state.api.setOnlineArtistFollowed(title, artist?.id?.takeIf { artist.provider == "deezer" && it.isNotBlank() }, next, artist?.namesakeId)
               if (following) state.messageRes(R.string.artist_followed, title) else state.messageRes(R.string.artist_unfollowed, title)
             } catch (e: Exception) { state.message(state.errorText(e)) }
             followBusy = false
@@ -341,7 +341,7 @@ fun OnlineArtistScreen(state: AppState, id: String?, name: String?) {
       }
     }
     // Missing albums and popular songs (the header used to only count albums).
-    o?.let { json -> item(key = "gaps") { DiscographyCard(state, json, title) } }
+    o?.let { json -> item(key = "gaps") { DiscographyCard(state, json, title, artistId = artist?.namesakeId) } }
     if (rows.top.isNotEmpty()) {
       item { SectionTitle(stringResource(R.string.popular)) }
       val top = rows.top.take(10)
@@ -366,12 +366,12 @@ fun providerName(provider: String) = when (provider) {
  * the whole text in a dialog; the source opens the article.
  */
 @Composable
-fun ArtistBio(state: AppState, name: String, deezerId: String?) {
+fun ArtistBio(state: AppState, name: String, deezerId: String?, artistId: Long? = null) {
   val lang = java.util.Locale.getDefault().language
   // Shown from memory at once when the header is built again after
   // scrolling away (it used to load again from nothing and push the page).
-  val bio = rememberLoad("artist-bio", name, deezerId, initial = { state.api.cachedArtistBio(name, deezerId, lang) }) {
-    state.api.cachedArtistBio(name, deezerId, lang) ?: runCatching { state.api.artistBio(name, deezerId, lang) }.getOrNull()
+  val bio = rememberLoad("artist-bio", name, deezerId, artistId, initial = { state.api.cachedArtistBio(name, deezerId, lang, artistId) }) {
+    state.api.cachedArtistBio(name, deezerId, lang, artistId) ?: runCatching { state.api.artistBio(name, deezerId, lang, artistId) }.getOrNull()
   }.value ?: return
   val text = bio.optString("text").ifBlank { return }
   var open by rememberSaveable(name) { mutableStateOf(false) }

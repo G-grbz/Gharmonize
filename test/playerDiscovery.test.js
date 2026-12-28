@@ -464,7 +464,7 @@ test('suggestions: library songs + new songs for playlists and mixes, autoplay',
   if (mix) assert.equal((await call('GET', `/mixes/${encodeURIComponent(mix.id)}/online`, { token: admin })).status, 200)
 })
 
-test('autoplay: collaborations, related artists, listened first, never empty', async (t) => {
+test('autoplay: collaborations, same genre, songs not heard before, never empty', async (t) => {
   const { call, admin, service } = await setup(t)
   const archive = service.context.libraries.list().find((l) => !l.isDefault).path
   await writeTrack(path.join(archive, 'Ilkay Sencan, Mahmut Orhan - Şașkın - mp3', 'Ilkay Sencan, Mahmut Orhan - Şașkın.mp3'), { title: 'Şașkın', artist: 'Ilkay Sencan, Mahmut Orhan' })
@@ -492,16 +492,16 @@ test('autoplay: collaborations, related artists, listened first, never empty', a
   assert.ok(r.body.items.length >= 4, 'topped up from the library')
   assert.ok(!r.body.items.some((tr) => tr.id === saskin.id))
 
-  // Related artists (Deezer) rank above a genre-only match; a listened song
-  // comes first within its tier.
+  // The same genre and related artists (Deezer) before the rest of the
+  // library; a song just heard comes after the artist's other one.
   const simarik = byTitle('Şımarık')
   r = await call('GET', `/autoplay?seed=${simarik.id}&artist=Tarkan&genre=Pop&exclude=${simarik.id}`, { token: admin })
   const order = r.body.items.map((tr) => tr.title)
-  assert.ok(order.indexOf('Ve Melankoli') < order.indexOf('Gülümse'), order.join(', '))
+  for (const fits of ['Ve Melankoli', 'Gülümse']) assert.ok(order.includes(fits) && !(order.indexOf(fits) > order.indexOf('Feel')), order.join(', '))
   await call('POST', '/history', { token: admin, body: { trackId: byTitle('Hadi Bakalım').id, playedMs: 60_000 } })
   r = await call('GET', `/autoplay?seed=${simarik.id}&artist=Tarkan&genre=Pop&exclude=${simarik.id}`, { token: admin })
   const pop = r.body.items.filter((tr) => tr.artist === 'Sezen Aksu').map((tr) => tr.title)
-  assert.equal(pop[0], 'Hadi Bakalım')
+  assert.equal(pop[0], 'Gülümse')
 })
 
 test('mixes & playlists: around an artist (search) and on home, with detail pages', async (t) => {
@@ -1064,4 +1064,57 @@ test('the discography wizard shows songs on their way as downloading and links r
   assert.ok(!r.body.popular.some((tr) => tr.title === 'Firuze'))
   assert.equal(r.body.downloadingTracks, 3)
   assert.equal(r.body.missingTracks, 2 + r.body.popular.length)
+})
+
+const applePage = (sections) => `<html><script type="application/json" id="serialized-server-data">${JSON.stringify([{ data: { sections } }])}</script></html>`
+const appleItem = (kind, id, title, artist) => ({
+  titleLinks: [{ title }], subtitleLinks: artist ? [{ title: artist }] : [], artwork: { dictionary: { url: 'https://is1-ssl.mzstatic.com/image/thumb/a/{w}x{h}{c}.{f}' } },
+  contentDescriptor: { kind, identifiers: { storeAdamID: id }, url: `https://music.apple.com/tr/${kind === 'song' ? `album/x/1?i=${id}&l=tr` : `${kind}/x/${id}?l=tr`}` }
+})
+const appleRow = (title, itemKind, items) => ({ itemKind, header: { item: { titleLink: { title } } }, items })
+
+test('Apple Music rows: albums that are not out are left out, songs get previews', async () => {
+  const { createAppleSource } = await import('../modules/player/discoverySources.js')
+  const html = applePage([
+    appleRow('En İyi Yeniler', 'trackLockup', [1, 2, 3, 4].map((n) => appleItem('song', String(n), `Şarkı ${n}`, 'Biri'))),
+    appleRow('Güncel Listeler', 'squareLockup', [1, 2, 3, 4].map((n) => appleItem('playlist', `pl.${n}`, `Liste ${n}`))),
+    appleRow('Videolar', 'verticalVideoLockup', [1, 2, 3, 4].map((n) => appleItem('musicVideo', String(n), `Video ${n}`))),
+    appleRow('Çok Yakında', 'squareLockup', [11, 12, 13, 14].map((n) => appleItem('album', String(n), `Albüm ${n}`, 'Biri')))
+  ])
+  const asked = []
+  const fetchImpl = async (url) => {
+    asked.push(url)
+    if (url.startsWith('https://music.apple.com/')) return { ok: true, text: async () => html }
+    const results = new URL(url).searchParams.get('id').split(',').map(Number).map((id) => (id < 10
+      ? { wrapperType: 'track', kind: 'song', trackId: id, trackName: `Şarkı ${id}`, artistName: 'Biri', collectionName: 'Albüm', trackTimeMillis: 200_000, previewUrl: 'https://audio-ssl.itunes.apple.com/p.m4a', releaseDate: isoDaysAgo(3) }
+      : { wrapperType: 'collection', collectionId: id, releaseDate: isoDaysAgo(-30) }))
+    return { ok: true, json: async () => ({ results }) }
+  }
+  const rows = await createAppleSource({ fetchImpl }).browse({ lang: 'tr' })
+  assert.deepEqual(rows.map((r) => [r.title, r.kind, r.items.length]), [['En İyi Yeniler', 'tracks', 4], ['Güncel Listeler', 'playlists', 4]])
+  assert.deepEqual([rows[0].items[0].duration, rows[0].items[0].album, rows[0].items[0].url], [200, 'Albüm', 'https://music.apple.com/tr/album/x/1?i=1'])
+  assert.ok(rows[0].items[0].previewUrl)
+  assert.ok(asked[0].startsWith('https://music.apple.com/tr/new'))
+  assert.equal(asked.length, 2, 'one page and one lookup')
+})
+
+test('Apple Music shelves on the home page take turns with the other sources; albums open', async (t) => {
+  const { call, admin, fake } = await setup(t)
+  const list = (n) => Array.from({ length: n }, (_, i) => ({ provider: 'apple', kind: 'playlist', id: `pl.${i}`, title: `Liste ${i}`, artist: 'Apple Music', url: `https://music.apple.com/tr/playlist/x/pl.${i}` }))
+  Object.assign(fake.sources.apple, {
+    browse: async () => [{ title: 'Yepyeni', kind: 'playlists', items: list(6) }, { title: 'Top 100', kind: 'playlists', items: list(6) }],
+    chart: async (what) => (what === 'albums' ? Promise.reject(new Error('down')) : list(3)),
+    album: async (id) => (id === '77' ? { album: { provider: 'apple', kind: 'album', id, title: 'Gülümse', artist: 'Sezen Aksu', url: 'https://music.apple.com/tr/album/x/77' }, tracks: [{ provider: 'apple', kind: 'track', id: '1', title: 'Gülümse', artist: 'Sezen Aksu', url: 'https://music.apple.com/tr/album/x/77?i=1' }] } : null)
+  })
+  const { body } = await call('GET', '/discover?lang=tr&scope=global', { token: admin })
+  const apple = body.shelves.filter((s) => s.source === 'apple')
+  assert.deepEqual(apple.map((s) => s.id), ['ap-top-songs', 'ap-new-yepyeni', 'ap-new-top-100', 'ap-top-playlists'])
+  assert.equal(apple[1].title, 'Yepyeni')
+  assert.equal(new Set(body.shelves.slice(0, 3).map((s) => s.source)).size, 3, 'sources take turns')
+  assert.equal(body.partial, true, 'a failing chart does not take the others down')
+  const open = await call('GET', '/online/album?provider=apple&id=77', { token: admin })
+  assert.equal(open.status, 200)
+  assert.ok(open.body.tracks[0].library?.trackId)
+  assert.equal((await call('GET', '/online/album?provider=apple&id=78', { token: admin })).status, 404)
+  assert.equal((await call('GET', '/online/album?provider=apple&id=x', { token: admin })).status, 400)
 })

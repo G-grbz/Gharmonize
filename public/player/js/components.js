@@ -172,7 +172,7 @@ export function trackMenu(track, at, { playlist = null, entryId = null, onRemove
     { label: track.favorite ? t('player.favorite.remove') : t('player.favorite.add'), icon: track.favorite ? 'heartFill' : 'heart', run: async () => { track.favorite = await toggleFavorite('track', track.id, !track.favorite) } },
     // Admins: replace the file with a version picked online (YouTube Music or a link).
     app.isAdmin() && app.canDownload && { label: t('player.menu.refreshOnline'), icon: 'refresh', run: () => import('./refreshOnline.js').then((m) => m.refreshOnline(track)) },
-    track.artist && app.providers.includes('deezer') && { label: t('player.menu.moreOnline'), icon: 'globe', run: () => app.nav(`/online/artist?name=${encodeURIComponent(primaryArtist(track.artist))}`) },
+    track.artist && app.providers.includes('deezer') && { label: t('player.menu.moreOnline'), icon: 'globe', run: () => app.nav(track.artistId ? `/online/artist?artistId=${track.artistId}&name=${encodeURIComponent(primaryArtist(track.artist))}` : `/online/artist?name=${encodeURIComponent(primaryArtist(track.artist))}`) },
     playlist?.editable && entryId && 'sep',
     playlist?.editable && entryId && { label: t('player.playlist.removeTrack'), icon: 'trash', danger: true, run: async () => {
       try { await del(`/playlists/${playlist.id}/tracks/${entryId}`); await refreshPlaylists(); onRemoved?.() } catch (error) { toastError(error) }
@@ -201,7 +201,7 @@ export function onlineMenu(item, at, { extraItems = [] } = {}) {
     item.providerIds?.deezerAlbum && { label: t('player.menu.goToAlbum'), icon: 'album', run: () => app.nav(`/online/album?provider=deezer&id=${item.providerIds.deezerAlbum}`) },
     item.library?.albumId && { label: t('player.menu.openInLibrary'), icon: 'library', run: () => app.nav(`/album/${item.library.albumId}`) },
     item.kind === 'playlist' && item.seed && app.providers.includes('deezer') && { label: t('player.menu.goToArtist'), icon: 'user', run: () => app.nav(`/online/artist?name=${encodeURIComponent(item.seed)}`) },
-    (item.providerIds?.deezerArtist || item.artist) && !['artist', 'playlist'].includes(item.kind) && app.providers.includes('deezer') && { label: t('player.menu.goToArtist'), icon: 'user', run: () => app.nav(item.providerIds?.deezerArtist ? `/online/artist?id=${item.providerIds.deezerArtist}` : `/online/artist?name=${encodeURIComponent(primaryArtist(item.artist))}`) },
+    (item.providerIds?.deezerArtist || item.artist) && !['artist', 'playlist'].includes(item.kind) && app.providers.includes('deezer') && { label: t('player.menu.goToArtist'), icon: 'user', run: () => app.nav(onlineArtistRoute(item)) },
     (item.url || item.sourceUrl) && item.provider !== 'library' && { label: t('player.menu.openSource', { provider: providerName(item.provider) }), icon: 'external', run: () => window.open(item.url || item.sourceUrl, '_blank', 'noopener,noreferrer') }
   ], at)
 }
@@ -244,7 +244,7 @@ export function artistLinks(item, { stop = false } = {}) {
   const link = (href, text) => h('a', { href, text, onclick })
   if (item?.artists?.length > 1) return item.artists.flatMap((a, i) => (i ? [', ', link(`#/artist/${a.id}`, a.name)] : [link(`#/artist/${a.id}`, a.name)]))
   if (item?.artistId) return [link(`#/artist/${item.artistId}`, item.artist || '')]
-  if (item?.artist && item.type && item.type !== 'library') return [link(`#/online/artist?name=${encodeURIComponent(primaryArtist(item.artist))}`, item.artist)]
+  if (item?.artist && item.type && item.type !== 'library') return [link(`#${onlineArtistRoute(item.online?.namesakeId ? item.online : { artist: item.artist })}`, item.artist)]
   return [item?.artist || '']
 }
 
@@ -299,8 +299,8 @@ export function artistCard(artist) {
   return card({
     art: artwork(artworkUrl(artist.artwork, 256), { alt: artist.name, round: true, placeholder: 'user', seed: artist.name }),
     title: artist.name,
-    subtitle: artist.plays ? plural(artist.plays, 'player.count.play', 'player.count.plays') : t('player.kind.artist'),
-    href: onlineOnly ? `#/online/artist?name=${encodeURIComponent(artist.name)}` : `#/artist/${artist.id}`,
+    subtitle: artist.plays ? plural(artist.plays, 'player.count.play', 'player.count.plays') : artist.note || t('player.kind.artist'),
+    href: onlineOnly ? `#/online/artist?artistId=${artist.id}&name=${encodeURIComponent(artist.name)}` : `#/artist/${artist.id}`,
     cls: 'card--artist',
     onPlay: onlineOnly ? null : () => playCollection('artist', artist.id)
   })
@@ -444,10 +444,18 @@ export function onlineCard(item, list = [item], index = 0, context = null) {
 }
 
 function onlineSubtitle(item) {
-  if (item.kind === 'artist') return item.fans ? t('player.online.fans', { n: fmtNumber(item.fans) }) : t('player.kind.artist')
+  if (item.kind === 'artist') return item.note || (item.fans ? t('player.online.fans', { n: fmtNumber(item.fans) }) : t('player.kind.artist'))
   if (item.kind === 'album') return [item.year, item.artist].filter(Boolean).join(' · ') || t('player.kind.album')
   if (item.kind === 'playlist') return item.artist || t('player.kind.playlist')
   return item.artist || ''
+}
+
+// The artist of an online song or album. `namesakeId` first: several artists
+// can share a store profile.
+export function onlineArtistRoute(item) {
+  if (item.namesakeId) return `/online/artist?artistId=${item.namesakeId}`
+  if (item.providerIds?.deezerArtist) return `/online/artist?id=${item.providerIds.deezerArtist}`
+  return `/online/artist?name=${encodeURIComponent(primaryArtist(item.artist))}`
 }
 
 export function onlineAlbumRoute(item) {
@@ -1000,9 +1008,9 @@ export function infinite(container, load, render, { page = 60 } = {}) {
 // Artist biography (Wikipedia; language order set on the server), shown in
 // the free space of the artist hero. A few lines there; the whole text opens
 // in a dialog. `slot` is removed when nothing is found.
-export async function artistBio(slot, { name, deezerId = null }) {
+export async function artistBio(slot, { name, deezerId = null, artistId = null }) {
   try {
-    const res = await get('/online/artist-bio', { name, deezerId, lang: document.documentElement.lang || 'en' })
+    const res = await get('/online/artist-bio', { name, deezerId, artistId, lang: document.documentElement.lang || 'en' })
     const bio = res?.bio
     if (!bio?.text || !slot.isConnected) { slot.remove(); return }
     const source = () => h('a', { class: 'artist-bio__source', href: bio.url, target: '_blank', rel: 'noopener noreferrer', text: t('player.artist.bioSource', { source: bio.source, lang: String(bio.lang).toUpperCase() }) })

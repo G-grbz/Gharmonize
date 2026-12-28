@@ -69,8 +69,8 @@ internal suspend fun autoplayItems(api: Api, current: MediaItem, queue: List<Med
     .toList()
 
   // The server ranks the continuation itself (same artist incl.
-  // collaborations, related artists, genre, listened songs first) and tops
-  // it up from the library, so its order is kept as it is.
+  // collaborations, related artists, genre; drawn at random) and tops it
+  // up from the library, so its order is kept as it is.
   val fromServer = optionalAutoplayLookup { api.autoplay(seedId, libraryIds, artist, genre) }.orEmpty()
   val continuation = libraryItems(fromServer)
   if (continuation.isNotEmpty()) return continuation

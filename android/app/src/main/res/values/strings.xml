@@ -366,6 +366,10 @@
   <string name="disc_ytMixes">Your YouTube Music mixes</string>
   <string name="disc_ytFeatured">Playlists featuring your artists</string>
   <string name="disc_dzMixes">Your Deezer mixes</string>
+  <string name="disc_apTopSongs">Most played on Apple Music</string>
+  <string name="disc_apTopAlbums">Most played albums on Apple Music</string>
+  <string name="disc_apTopPlaylists">Most played playlists on Apple Music</string>
+  <string name="disc_apSource">From Apple Music</string>
   <string name="disc_appleLists">Apple Music: lists of your artists</string>
   <string name="disc_spLists">Spotify: lists of your artists</string>
   <string name="all_songs">All songs</string>

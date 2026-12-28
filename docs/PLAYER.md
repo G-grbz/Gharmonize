@@ -59,6 +59,29 @@ The server loads only the selected section. When online discovery is off or
 a source is unavailable, the first two cards show recent library additions
 and your most played tracks. Library genres remain available.
 
+### Artists who share a name
+
+Music stores often put different artists with the same name on one page.
+Administrators can separate them: open the artist in the Web Player and choose
+**… → Separate artists with this name**. The releases are divided between two
+artists automatically, by song titles, language, guest artists, record label
+and (where available) Apple Music's own profiles. Unclear labels are at the top,
+marked **Please check**; correct what is wrong, give each artist a short note
+and save. Open a row to choose single releases. Songs, online pages and
+new-release alerts then follow this choice, and so do songs added later.
+**Merge into one artist** undoes it without deleting songs.
+
+A new release from a record label you have not assigned yet is announced but
+not downloaded automatically.
+
+### What plays after the last song
+
+When automatic continuation is on (the default), similar songs from your library
+follow the last song of the queue: random songs of the same genre and by related
+artists, preferring ones you have not heard, or not this week. A song picked from
+the search results continues this way too, also with **Repeat all**, which repeats
+lists of two or more songs. Use **Repeat one** to hear a single song again.
+
 ### Recently played tracks
 
 The web and Android players share one list. A track appears after a reported

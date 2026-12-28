@@ -4,6 +4,7 @@ import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { transaction } from './db.js'
 import { createArtistCredits, NOT_LINKED_ARTIST_SQL } from './artistCredits.js'
+import { labelFromCopyright } from './namesakes.js'
 
 export const AUDIO_EXTENSIONS = new Set([
   '.mp3', '.flac', '.m4a', '.m4b', '.aac', '.ogg', '.oga', '.opus', '.wav', '.wave',
@@ -58,6 +59,22 @@ export function parseFileNameFallback(fileName) {
   return { artist: null, title: base || fileName, trackNo }
 }
 
+// Record label of the file (TPUB / LABEL, else the ℗ notice); "" when it has none.
+export function metadataLabel(meta) {
+  const common = meta?.common || {}
+  const named = [common.labels, common.label, common.publishers, common.publisher].flat().find((value) => cleanText(value))
+  return cleanText(named, 200) || cleanText(labelFromCopyright(common.copyright), 200) || ''
+}
+
+// "deezer:<id>": the store profile a Gharmonize download was credited to.
+export function metadataArtistProfile(meta) {
+  const isId = (name) => /(?:^|:)DEEZER_ARTIST_ID$/i.test(String(name || ''))
+  let value = (meta?.common?.customTags || []).find((tag) => isId(tag?.name))?.value
+  if (value == null) for (const tags of Object.values(meta?.native || {})) value ??= (tags || []).find((tag) => isId(tag?.id))?.value
+  const id = String(Array.isArray(value) ? value[0] : value ?? '').trim()
+  return /^\d{1,20}$/.test(id) ? `deezer:${id}` : null
+}
+
 export function metadataToRecord(meta, relPath) {
   const common = meta?.common || {}
   const format = meta?.format || {}
@@ -93,7 +110,9 @@ export function metadataToRecord(meta, relPath) {
     isrc: cleanText(common.isrcs?.[0], 32),
     rgTrackGain: toReal(common.replayGainTrackGain?.dB),
     rgAlbumGain: toReal(common.replayGainAlbumGain?.dB),
-    bpm: toReal(common.bpm)
+    bpm: toReal(common.bpm),
+    label: metadataLabel(meta),
+    artistProfile: metadataArtistProfile(meta)
   }
 }
 
@@ -168,7 +187,9 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
         track_no = ?, disc_no = ?, year = ?, genre = ?, duration = ?, bitrate = ?, sample_rate = ?, bit_depth = ?, channels = ?,
         codec = ?, container = ?, lossless = ?, has_lyrics = ?, isrc = ?, rg_track_gain = ?, rg_album_gain = ?, bpm = ?, updated_at = ?
       WHERE id = ?`),
-    updateSource: db.prepare('UPDATE tracks SET source_key = ? WHERE id = ?'),
+    updateSource: db.prepare('UPDATE tracks SET source_key = ?, label = ?, artist_profile = ? WHERE id = ?'),
+    missingLabel: db.prepare('SELECT t.id, t.rel_path, l.path AS root FROM tracks t JOIN libraries l ON l.id = t.library_id WHERE t.id = ? AND t.label IS NULL'),
+    saveLabel: db.prepare('UPDATE tracks SET label = ?, artist_profile = ? WHERE id = ?'),
     renameTrack: db.prepare('UPDATE tracks SET rel_path = ?, updated_at = ? WHERE id = ?'),
     deleteTrack: db.prepare('DELETE FROM tracks WHERE id = ?'),
     deleteFts: db.prepare('DELETE FROM tracks_fts WHERE rowid = ?'),
@@ -200,7 +221,8 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
     const r = item.record
     // Each artist of "A, B" is an artist of their own; the song and its
     // album belong to the first one.
-    const credit = credits.resolve(r.artistNames ? r.artistNames.join(', ') : r.artistName, r.albumArtist)
+    const credit = credits.resolve(r.artistNames ? r.artistNames.join(', ') : r.artistName, r.albumArtist, undefined,
+      { label: r.label, profile: r.artistProfile, title: r.albumTitle || r.title })
     const artistId = credit.artistId
     const albumArtistId = r.albumArtist ? credit.albumArtistId : artistId
     const albumId = ensureAlbum(r, albumArtistId)
@@ -217,7 +239,7 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
     } else {
       id = Number(stmt.insertTrack.run(libraryId, item.rel, item.size, item.mtimeMs, ...values, ts, ts).lastInsertRowid)
     }
-    stmt.updateSource.run(r.sourceKey, id)
+    stmt.updateSource.run(r.sourceKey, r.label ?? '', r.artistProfile ?? null, id)
     credits.link(id, credit.ids)
     // Index folded text (diacritics removed, Turkish dotless ı → i) so that
     // "kirmizi" finds "Kırmızı"; queries are folded the same way.
@@ -444,6 +466,22 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
     return list.length
   }
 
+  // Songs scanned before labels were kept: reads them from the files now.
+  // Only asked for the few songs of a name that several artists share.
+  async function readLabels(ids = []) {
+    for (const id of ids) {
+      const row = stmt.missingLabel.get(Number(id))
+      if (!row) continue
+      try {
+        const meta = await parseFile(path.join(row.root, row.rel_path))
+        stmt.saveLabel.run(metadataLabel(meta), metadataArtistProfile(meta), row.id)
+      } catch (error) {
+        // An offline drive: asked again next time.
+        logger.debug?.(`[player] label of ${row.rel_path} not read: ${error?.message || error}`)
+      }
+    }
+  }
+
   // A song replaced by another file: its places in playlists, favorites, play
   // history and counts move to the new track before the old one is dropped.
   function transferTrack(fromId, toId) {
@@ -478,6 +516,7 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
     forgetTracks,
     renameTrack,
     transferTrack,
+    readLabels,
     stop,
     getStatus: () => ({ ...status, queue: [...pending] }),
     isRunning: () => Boolean(running)

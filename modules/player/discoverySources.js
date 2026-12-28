@@ -57,12 +57,26 @@ export function createDeezerSource({ fetchImpl } = {}) {
     // Several artists can share a name (e.g. "Tarkan"); Deezer's ranking is not
     // reliable for that, so the most-followed exact match wins.
     async findArtistId(name) {
+      return (await this.findArtistIds(name))[0] || null
+    },
+    // Every profile with exactly this name, most followed first.
+    async findArtistIds(name) {
       const want = normalizeKey(name)
-      if (!want) return null
-      const body = await get(`/search/artist?q=${encodeURIComponent(name)}&limit=10`)
+      if (!want) return []
+      const body = await get(`/search/artist?q=${encodeURIComponent(name)}&limit=25`)
       const hits = (body?.data || []).filter((a) => normalizeKey(a.name) === want)
       hits.sort((a, b) => (Number(b.nb_fan) || 0) - (Number(a.nb_fan) || 0))
-      return hits.length ? String(hits[0].id) : null
+      return hits.map((a) => String(a.id))
+    },
+    // What tells artists who share a name apart: label, songs, people, genres.
+    async albumInfo(id) {
+      const body = await get(`/album/${Number(id)}`)
+      return {
+        label: String(body?.label || ''),
+        songs: (body?.tracks?.data || []).map((t) => String(t.title || '')).filter(Boolean),
+        people: (body?.contributors || []).map((c) => String(c.name || '')).filter(Boolean),
+        genres: (body?.genres?.data || []).map((g) => String(g.name || '')).filter(Boolean)
+      }
     },
     artist: async (id) => mapDeezerArtist(await get(`/artist/${Number(id)}`)),
     artistTop: async (id, limit = 20) => list(await get(`/artist/${Number(id)}/top?limit=${limit}`), mapDeezerTrack),
@@ -194,13 +208,87 @@ function appleArtwork(url) {
   return s.replace('{w}', '600').replace('{h}', '600').replace('{c}', 'cc').replace('{f}', 'jpg')
 }
 
+// The data a music.apple.com page is drawn from.
+function applePageData(html) {
+  const m = /<script[^>]+id="serialized-server-data"[^>]*>([\s\S]*?)<\/script>/.exec(String(html || ''))
+  if (!m) return null
+  try { return JSON.parse(m[1]) } catch { return null }
+}
+
+// Page links without the page's own language and tracking parameters.
+function appleLink(value) {
+  try {
+    const u = new URL(String(value || ''))
+    if (u.protocol !== 'https:' || u.hostname !== 'music.apple.com') return null
+    const song = u.searchParams.get('i')
+    return `${u.origin}${u.pathname}${song ? `?i=${song}` : ''}`
+  } catch { return null }
+}
+
+function mapAppleLockup(node) {
+  const cd = node?.contentDescriptor
+  const kind = { song: 'track', album: 'album', playlist: 'playlist' }[cd?.kind]
+  const id = String(cd?.identifiers?.storeAdamID || '')
+  const url = appleLink(cd?.url)
+  const title = clip(node?.titleLinks?.[0]?.title || node?.title)
+  if (!kind || !url || !title || !(kind === 'playlist' ? /^pl\./ : /^\d+$/).test(id)) return null
+  return {
+    provider: 'apple',
+    kind,
+    id,
+    title,
+    artist: clip(node.subtitleLinks?.[0]?.title || node.artistName) || (kind === 'playlist' ? 'Apple Music' : ''),
+    artworkUrl: appleArtwork(node.artwork?.dictionary?.url),
+    url,
+    ...(Number(node.trackCount) > 0 ? { trackCount: Number(node.trackCount) } : {})
+  }
+}
+
+// Rows of Apple Music's "New" page: [{ title, kind, items }]. Only rows of
+// square covers and songs (no radio, videos or links).
+export function parseAppleBrowse(html) {
+  const data = applePageData(html)
+  const root = (Array.isArray(data) ? data : data?.data)?.[0]
+  const sections = root?.data?.sections
+  if (!Array.isArray(sections)) return []
+  const out = []
+  for (const section of sections) {
+    const title = clip(section?.header?.item?.titleLink?.title)
+    if (!title || !['squareLockup', 'trackLockup'].includes(section.itemKind) || !Array.isArray(section.items)) continue
+    const items = [...new Map(section.items.map(mapAppleLockup).filter(Boolean).map((item) => [item.id, item])).values()]
+    const kinds = new Set(items.map((item) => item.kind))
+    if (items.length >= 4) out.push({ title, kind: kinds.size === 1 ? `${[...kinds][0]}s` : 'mixed', items })
+  }
+  return out
+}
+
+const secondsOf = (ms) => (Number(ms) > 0 ? Math.round(Number(ms) / 1000) : null)
+const lookupArtwork = (url) => {
+  const s = String(url || '')
+  return /^https:\/\/[a-z0-9.-]+\.mzstatic\.com\//i.test(s) ? s.replace(/\/\d+x\d+(bb|cc)?\.(jpg|png|webp)$/i, '/600x600bb.jpg') : null
+}
+
+function mapAppleSong(t) {
+  if (t?.wrapperType !== 'track' || t.kind !== 'song' || !t.trackId || !t.trackName) return null
+  return {
+    provider: 'apple',
+    kind: 'track',
+    id: String(t.trackId),
+    title: clip(t.trackName),
+    artist: clip(t.artistName),
+    album: clip(t.collectionName),
+    duration: secondsOf(t.trackTimeMillis),
+    artworkUrl: lookupArtwork(t.artworkUrl100),
+    previewUrl: /^https:\/\//.test(String(t.previewUrl || '')) ? t.previewUrl : null,
+    url: appleLink(t.trackViewUrl)
+  }
+}
+
 // Playlists on an Apple Music artist page ("Artist Playlists": Essentials,
 // Inspired by, Influences…), read from the page's embedded data.
 export function parseAppleArtistPlaylists(html, artistName = '') {
-  const m = /<script[^>]+id="serialized-server-data"[^>]*>([\s\S]*?)<\/script>/.exec(String(html || ''))
-  if (!m) return []
-  let data
-  try { data = JSON.parse(m[1]) } catch { return [] }
+  const data = applePageData(html)
+  if (!data) return []
   const out = new Map()
   const walk = (node, depth = 0) => {
     if (!node || typeof node !== 'object' || depth > 40 || out.size >= 30) return
@@ -229,12 +317,33 @@ export function parseAppleArtistPlaylists(html, artistName = '') {
   return [...out.values()]
 }
 
-export function createAppleSource({ fetchImpl = fetch, core = null } = {}) {
+export function createAppleSource({ fetchImpl = fetch, core = null, now = () => Date.now() } = {}) {
   const mod = async () => core || import('../apple.js')
   const get = async (url, as) => {
     const res = await fetchImpl(url, { headers: APPLE_HEADERS, signal: AbortSignal.timeout(APPLE_TIMEOUT_MS) })
     if (!res.ok) throw new Error(`Apple Music answered HTTP ${res.status}.`)
     return as === 'json' ? res.json() : res.text()
+  }
+  // Store records by id, many at once.
+  async function lookup(ids, country) {
+    const found = new Map()
+    for (let i = 0; i < ids.length; i += 150) {
+      const body = await get(`https://itunes.apple.com/lookup?id=${ids.slice(i, i + 150).join(',')}&country=${country}`, 'json')
+      for (const r of body?.results || []) found.set(String(r.wrapperType === 'track' ? r.trackId : r.collectionId), r)
+    }
+    return found
+  }
+  const isOut = (record) => !record?.releaseDate || Date.parse(record.releaseDate) <= now()
+  // The pages say little about songs (no preview, length or album) and
+  // nothing about albums that are not out yet.
+  async function complete(items, country) {
+    const ids = [...new Set(items.filter((i) => i.kind !== 'playlist').map((i) => i.id))]
+    if (!ids.length) return items
+    const records = await lookup(ids, country)
+    return items.filter((i) => i.kind === 'playlist' || isOut(records.get(i.id))).map((item) => {
+      const song = item.kind === 'track' ? mapAppleSong(records.get(item.id)) : null
+      return song ? { ...song, artist: item.artist || song.artist, url: item.url, artworkUrl: item.artworkUrl || song.artworkUrl } : item
+    })
   }
   return {
     name: 'apple',
@@ -249,6 +358,57 @@ export function createAppleSource({ fetchImpl = fetch, core = null } = {}) {
       if (!artist) return null
       const html = await get(`https://music.apple.com/${country}/artist/${Number(artist.artistId)}`, 'text')
       return { artist: clip(artist.artistName), items: parseAppleArtistPlaylists(html, artist.artistName) }
+    },
+    // Releases of every store profile with exactly this name: the store may
+    // keep artists who share it apart. [{ profile, title }]
+    async releasesOfName(name, { lang = 'en' } = {}) {
+      const want = normalizeKey(name)
+      const country = APPLE_STOREFRONTS[lang] || 'us'
+      const body = await get(`https://itunes.apple.com/search?term=${encodeURIComponent(String(name).slice(0, 200))}&entity=musicArtist&limit=25&country=${country}`, 'json')
+      const ids = (body?.results || []).filter((a) => normalizeKey(a.artistName) === want && Number(a.artistId) > 0).map((a) => Number(a.artistId)).slice(0, 10)
+      if (ids.length < 2) return []
+      const albums = await get(`https://itunes.apple.com/lookup?id=${ids.join(',')}&entity=album&limit=200&country=${country}`, 'json')
+      return (albums?.results || []).filter((r) => r.wrapperType === 'collection' && ids.includes(Number(r.artistId)))
+        .map((r) => ({ profile: String(r.artistId), title: clip(r.collectionName).replace(/ - (Single|EP)$/, '') }))
+    },
+    // The rows of the "New" page, in the store and language of `lang`.
+    async browse({ lang = 'en' } = {}) {
+      const country = APPLE_STOREFRONTS[lang] || 'us'
+      const rows = parseAppleBrowse(await get(`https://music.apple.com/${country}/new${country === 'tr' ? '?l=tr' : ''}`, 'text'))
+      const items = await complete(rows.flatMap((row) => row.items), country)
+      const byId = new Map(items.map((item) => [item.id, item]))
+      return rows.map((row) => ({ ...row, items: row.items.map((item) => byId.get(item.id)).filter(Boolean) })).filter((row) => row.items.length >= 4)
+    },
+    // Most played songs, albums or playlists of the country.
+    async chart(what, { lang = 'en' } = {}) {
+      const country = APPLE_STOREFRONTS[lang] || 'us'
+      const body = await get(`https://rss.applemarketingtools.com/api/v2/${country}/music/most-played/50/${what}.json`, 'json')
+      const kind = { songs: 'track', albums: 'album', playlists: 'playlist' }[what]
+      const items = (body?.feed?.results || []).map((r) => {
+        const url = appleLink(r.url)
+        if (!url || !r.id || !r.name) return null
+        return { provider: 'apple', kind, id: String(r.id), title: clip(r.name), artist: clip(r.artistName) || (kind === 'playlist' ? 'Apple Music' : ''), artworkUrl: lookupArtwork(r.artworkUrl100), url }
+      }).filter(Boolean)
+      return complete(items, country)
+    },
+    async album(id, { lang = 'en' } = {}) {
+      const stores = [...new Set([APPLE_STOREFRONTS[lang] || 'us', 'us'])]
+      for (const country of stores) {
+        const body = await get(`https://itunes.apple.com/lookup?id=${Number(id)}&entity=song&limit=200&country=${country}`, 'json')
+        const record = (body?.results || []).find((r) => r.wrapperType === 'collection')
+        if (!record) continue
+        const tracks = body.results.map(mapAppleSong).filter(Boolean)
+        const year = Number(String(record.releaseDate || '').slice(0, 4)) || null
+        return {
+          album: {
+            provider: 'apple', kind: 'album', id: String(record.collectionId), title: clip(record.collectionName).replace(/ - (Single|EP)$/, ''),
+            artist: clip(record.artistName), year, releaseDate: String(record.releaseDate || '').slice(0, 10) || null, trackCount: tracks.length || Number(record.trackCount) || null,
+            artworkUrl: lookupArtwork(record.artworkUrl100), url: appleLink(record.collectionViewUrl)
+          },
+          tracks: tracks.map((t) => ({ ...t, year }))
+        }
+      }
+      return null
     },
     async playlist(url) {
       if (!isApplePlaylistUrl(url)) return null

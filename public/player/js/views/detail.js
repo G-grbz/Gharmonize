@@ -113,6 +113,11 @@ export async function renderArtistPage(id, online = null) {
   return artistView(id, online)
 }
 
+// Links to the other artists with this name.
+export function namesakeLinks(list = []) {
+  return list.map((a) => h('a', { href: a.library === false ? `#/online/artist?artistId=${a.id}` : `#/artist/${a.id}`, text: t('player.namesakes.other', { name: a.note || a.name }) }))
+}
+
 async function artistView(id, preOnline = null) {
   const artist = await get(`/artists/${id}`)
   const src = artworkUrl(artist.artwork, 512)
@@ -122,9 +127,9 @@ async function artistView(id, preOnline = null) {
       art: artwork(src, { alt: artist.name, round: true, placeholder: 'user', seed: artist.name, lazy: false }),
       artSrc: src,
       round: true,
-      kind: t('player.kind.artist'),
+      kind: [t('player.kind.artist'), artist.note].filter(Boolean).join(' · '),
       title: artist.name,
-      meta: [plural(artist.trackCount, 'player.count.track', 'player.count.tracks'), plural(artist.albumCount, 'player.count.album', 'player.count.albums')]
+      meta: [plural(artist.trackCount, 'player.count.track', 'player.count.tracks'), plural(artist.albumCount, 'player.count.album', 'player.count.albums'), ...namesakeLinks(artist.namesakes)]
     }))
   const follow = h('button', { type: 'button', class: ['btn', 'btn--outline', 'btn--pill', artist.favorite && 'is-on'], text: artist.favorite ? t('player.artist.following') : t('player.artist.follow') })
   follow.addEventListener('click', async () => {
@@ -139,7 +144,8 @@ async function artistView(id, preOnline = null) {
     onShuffle: () => playCollection('artist', artist.id, { shuffle: true, context }),
     extra: [follow, iconButton('more', t('player.common.more'), (e) => contextMenu([
       { label: t('player.menu.playNext'), icon: 'playNext', run: () => queueCollection('artist', id, 'next') },
-      { label: t('player.menu.addToQueue'), icon: 'queue', run: () => queueCollection('artist', id, 'add') }
+      { label: t('player.menu.addToQueue'), icon: 'queue', run: () => queueCollection('artist', id, 'add') },
+      app.isAdmin() && { label: t(artist.namesakes ? 'player.namesakes.edit' : 'player.namesakes.menu'), icon: 'users', run: () => import('../namesakes.js').then((m) => m.openNamesakes(artist.id, { name: artist.name })) }
     ], e.currentTarget), { cls: 'icon-btn--lg', size: 26 })]
   }))
 
@@ -175,9 +181,9 @@ async function artistView(id, preOnline = null) {
   if (relatedSlot) root.append(relatedSlot)
   if (online) {
     const heroMeta = root.querySelector('.hero__meta')
-    if (preOnline) paintOnlineArtist(preOnline, artist.name, slot, relatedSlot, heroMeta, bioSlot)
-    else loadOnlineArtist(artist.name, slot, relatedSlot, heroMeta, bioSlot)
-  } else if (bioSlot) artistBio(bioSlot, { name: artist.name })
+    if (preOnline) paintOnlineArtist(preOnline, artist, slot, relatedSlot, heroMeta, bioSlot)
+    else loadOnlineArtist(artist, slot, relatedSlot, heroMeta, bioSlot)
+  } else if (bioSlot) artistBio(bioSlot, { name: artist.name, artistId: artist.id })
   return { node: root, hero: true }
 }
 
@@ -224,7 +230,7 @@ function artistAllSongs(artist, context) {
       libraryTools.hidden = online
       onlineSlot.hidden = !online
       onlineTools.hidden = !online
-      if (online && !onlineLoaded) { onlineLoaded = true; loadArtistOnlineSongs(artist.name, onlineSlot, onlineTools) }
+      if (online && !onlineLoaded) { onlineLoaded = true; loadArtistOnlineSongs(artist, onlineSlot, onlineTools) }
     }
     for (const [key, label] of [['library', t('player.artist.tabLibrary')], ['online', t('player.artist.tabOnline')]]) {
       tabs.append(h('button', { type: 'button', class: ['chip', key === 'library' && 'is-active'], dataset: { tab: key }, text: label, onclick: () => show(key === 'online') }))
@@ -236,11 +242,18 @@ function artistAllSongs(artist, context) {
 // The artist's songs on Deezer, newest release first; songs not in the
 // library get a checkbox, "select missing" ticks them all and one button
 // downloads the picked ones.
-async function loadArtistOnlineSongs(name, slot, tools) {
+async function loadArtistOnlineSongs({ id, name }, slot, tools) {
   slot.replaceChildren(spinner(24))
+  const note = h('p', { class: 'muted small', text: '' })
   let data
   try {
-    data = await get('/online/artist/tracks', { name })
+    data = await get('/online/artist/tracks', { artistId: id, name })
+    // A long discography is read in several goes: the list waits for all of it.
+    for (let i = 0; data.pending && i < 12 && slot.isConnected; i += 1) {
+      note.textContent = t('player.artist.releasesPending', { n: data.pending })
+      if (!note.isConnected) slot.append(note)
+      data = await get('/online/artist/tracks', { artistId: id, name })
+    }
   } catch (error) {
     slot.replaceChildren(emptyState('globe', t('player.artist.onlineSongsFailed')))
     if (error?.status && error.status !== 404) toastError(error)
@@ -285,7 +298,7 @@ async function loadArtistOnlineSongs(name, slot, tools) {
   })
   tools.replaceChildren(summary, app.canDownload ? selectMissing : null, app.canDownload ? downloadBtn : null)
   refresh()
-  const context = { label: name, route: `/online/artist?name=${encodeURIComponent(name)}` }
+  const context = { label: name, route: `/artist/${id}` }
   slot.replaceChildren(onlineTrackList(tracks, {
     context,
     showAlbum: true,
@@ -302,29 +315,40 @@ async function loadArtistOnlineSongs(name, slot, tools) {
   }))
 }
 
-async function loadOnlineArtist(name, slot, relatedSlot, heroMeta, bioSlot) {
+async function loadOnlineArtist(artist, slot, relatedSlot, heroMeta, bioSlot) {
   try {
-    const data = await get('/online/artist', { name })
+    const data = await get('/online/artist', { artistId: artist.id, name: artist.name })
     if (!slot.isConnected) return
-    paintOnlineArtist(data, name, slot, relatedSlot, heroMeta, bioSlot)
+    paintOnlineArtist(data, artist, slot, relatedSlot, heroMeta, bioSlot)
   } catch {
     slot.remove()
     relatedSlot.remove()
-    if (bioSlot?.isConnected) artistBio(bioSlot, { name })
+    if (bioSlot?.isConnected) artistBio(bioSlot, { name: artist.name, artistId: artist.id })
   }
 }
 
-function paintOnlineArtist(data, name, slot, relatedSlot, heroMeta, bioSlot) {
+function paintOnlineArtist(data, artist, slot, relatedSlot, heroMeta, bioSlot, attempt = 0) {
+  const { id, name } = artist
   clear(slot)
   clear(relatedSlot)
-  if (bioSlot) artistBio(bioSlot, { name, deezerId: data.artist.provider === 'deezer' ? data.artist.id : null })
+  if (bioSlot) artistBio(bioSlot, { name, deezerId: data.artist.provider === 'deezer' ? data.artist.id : null, artistId: id })
+  // A shared name whose releases are still being told apart: the rest follows.
+  if (data.pending && attempt < 6) {
+    setTimeout(async () => {
+      if (!slot.isConnected) return
+      try {
+        const next = await get('/online/artist', { artistId: id, name })
+        if (slot.isConnected) paintOnlineArtist(next, artist, slot, relatedSlot, null, null, attempt + 1)
+      } catch {}
+    }, 4000)
+  }
   const provider = providerName(data.artist.provider)
   const titled = (key) => `${t(key)} · ${provider}`
   const context = { label: name }
   if (data.artist.fans && heroMeta) heroMeta.append(h('span', { class: 'dot', text: '•' }), t('player.online.fans', { n: fmtNumber(data.artist.fans) }))
   const top = data.topTracks.slice(0, 10)
   // Only when something is missing: a library artist page needs no "complete" note.
-  const card = discographyCard(data, { name, quietWhenComplete: true })
+  const card = discographyCard(data, { name, artistId: id, quietWhenComplete: true })
   if (card) slot.append(card)
   if (top.length) slot.append(h('section', { class: 'section' }, h('h2', { class: 'section-title', text: titled('player.artist.popular') }), onlineTrackList(top, { context })))
   if (data.albums.length) slot.append(shelf({ title: titled('player.artist.albums'), items: data.albums, render: (item, i) => onlineCard(item, data.albums, i) }))

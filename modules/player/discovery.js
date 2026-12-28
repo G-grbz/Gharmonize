@@ -4,6 +4,8 @@ import { primaryArtistKey, albumBaseKey, artistsMatch, cleanTitleForMatch, sameR
 import { songKey, artistCredits, artistCreditNames, artistCreditKeys } from './songKey.js'
 import { seededRandom, seededShuffle, localDayKey } from './mixes.js'
 import { youTubeMusicMixRef } from './ytMusicMix.js'
+import { namesakesOf, nameKeyOf, labelKey } from './namesakes.js'
+import { placeNamesake } from './namesakeGuess.js'
 
 export const MOOD_PRESETS = ['energizing', 'workout', 'feel-good', 'relax', 'sad', 'romance', 'commute', 'party', 'focus', 'sleep']
 
@@ -15,6 +17,7 @@ const TTL = {
   ytDiscover: 30 * 60 * 1000,
   artistId: 30 * DAY,
   artistMissing: 3 * DAY,
+  artistIds: 3 * DAY,
   artistTop: DAY,
   artistRelated: DAY,
   artistAlbums: 12 * HOUR,
@@ -25,9 +28,14 @@ const TTL = {
   spotify: 6 * HOUR,
   artistMixes: DAY,
   artistMixesMissing: 3 * DAY,
-  applePlaylists: 3 * DAY
+  applePlaylists: 3 * DAY,
+  appleBrowse: 6 * HOUR
 }
 const SHELF_TIMEOUT_MS = 10_000
+const APPLE_ROWS = 14
+// The whole discography, also of artists with hundreds of singles.
+const MAX_RELEASES = 300
+const DETAILS_BUDGET_MS = 12_000
 const WARM_RETRY_MS = 30 * 60 * 1000
 // Artists the personal shelves are built from: a wide pool, a different
 // handful every day (and on every manual refresh).
@@ -54,8 +62,9 @@ export function normalizeLang(value, fallback = 'en') {
   return ['tr', 'en', 'de', 'fr', 'es'].includes(lang) ? lang : fallback
 }
 
-export function createDiscovery({ db, cache, sources, annotator, getConfig, logger = console, now = () => Date.now(), shelfTimeoutMs = SHELF_TIMEOUT_MS, artistPhotos = null }) {
+export function createDiscovery({ db, cache, sources, annotator, getConfig, logger = console, now = () => Date.now(), shelfTimeoutMs = SHELF_TIMEOUT_MS, artistPhotos = null, artistOfProfile }) {
   const { deezer, youtube, spotify, apple } = sources
+  const namesakes = namesakesOf(db)
   const enabled = (name) => {
     const cfg = getConfig()
     if (!cfg.discoveryEnabled) return false
@@ -106,6 +115,11 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
     artistId: (name) => cache.wrap(`dz:artist-id:${normalizeKey(name)}`, TTL.artistId, () => deezer.findArtistId(name), {
       ttlFor: (id) => (id ? TTL.artistId : TTL.artistMissing)
     }),
+    // Every profile with this exact name (artists who share it, and doubles).
+    artistIds: (name) => cache.wrap(`dz:artist-ids:${normalizeKey(name)}`, TTL.artistIds, async () =>
+      (deezer.findArtistIds ? deezer.findArtistIds(name) : [await deezer.findArtistId(name)].filter(Boolean))),
+    artistTopLong: (id) => cache.wrap(`dz:artist-top-long:${id}`, TTL.artistTop, () => deezer.artistTop(id, 100)),
+    allAlbums: (id) => cache.wrap(`dz:artist-albums-all:${id}`, TTL.artistAlbums, () => deezer.artistAlbums(id, 300)),
     artist: (id) => cache.wrap(`dz:artist:${id}`, TTL.detail, () => deezer.artist(id)),
     artistTop: (id) => cache.wrap(`dz:artist-top:${id}`, TTL.artistTop, () => deezer.artistTop(id, 25)),
     artistRelated: (id) => cache.wrap(`dz:artist-related:${id}`, TTL.artistRelated, () => deezer.artistRelated(id, 20)),
@@ -113,7 +127,7 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
     // here (also for lists cached before), or no album could be matched with
     // the library and every owned album looked missing.
     artistAlbums: async (id) => {
-      const albums = await cache.wrap(`dz:artist-albums:${id}`, TTL.artistAlbums, () => deezer.artistAlbums(id, 50))
+      const albums = await cache.wrap(`dz:artist-albums:${id}`, TTL.artistAlbums, () => deezer.artistAlbums(id, MAX_RELEASES))
       if (!Array.isArray(albums) || !albums.some((a) => !a.artist)) return albums
       const artist = await dz.artist(id).catch(() => null)
       if (!artist?.title) return albums
@@ -142,7 +156,10 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
   }
   const ap = {
     artistPlaylists: (name, lang) => cache.wrap(...mixSpec.ap(name, lang)),
-    playlist: (url) => cache.wrap(`ap:playlist:${url}`, TTL.ytPlaylist, () => apple.playlist(url))
+    playlist: (url) => cache.wrap(`ap:playlist:${url}`, TTL.ytPlaylist, () => apple.playlist(url)),
+    browse: (lang) => cache.wrap(`ap:browse:${lang}`, TTL.appleBrowse, () => apple.browse({ lang })),
+    chart: (what, lang) => cache.wrap(`ap:chart:${what}:${lang}`, TTL.appleBrowse, () => apple.chart(what, { lang })),
+    album: (id, lang) => cache.wrap(`ap:album:${lang}:${id}`, TTL.detail, () => apple.album(id, { lang }))
   }
 
   // ---- personal seeds from the user's own (visible) library ----------------
@@ -228,7 +245,22 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
     if (enabled('spotify')) {
       builders.push(async () => shelf('sp-new-releases', 'spotify', 'albums', await sp.newReleases(), { titleKey: 'player.discover.spNewReleases' }))
     }
+    if (enabled('apple') && apple.browse) {
+      builders.push(async () => shelf('ap-top-songs', 'apple', 'tracks', await ap.chart('songs', lang), { titleKey: 'player.discover.apTopSongs' }))
+      // The store's own rows, with its own titles.
+      builders.push(async () => (await ap.browse(lang)).slice(0, APPLE_ROWS).map((row, i) => shelf(`ap-new-${normalizeKey(row.title).replace(/ /g, '-') || i}`, 'apple', row.kind, row.items, { title: row.title, subtitleKey: 'player.discover.apSource' })))
+      builders.push(async () => shelf('ap-top-albums', 'apple', 'albums', await ap.chart('albums', lang), { titleKey: 'player.discover.apTopAlbums' }))
+      builders.push(async () => shelf('ap-top-playlists', 'apple', 'playlists', await ap.chart('playlists', lang), { titleKey: 'player.discover.apTopPlaylists' }))
+    }
     return builders
+  }
+
+  // Shelves of the sources take turns, so none of them fills the page.
+  function takeTurns(shelves) {
+    const lanes = [...Map.groupBy(shelves, (s) => s.source).values()]
+    const out = []
+    for (let i = 0; out.length < shelves.length; i++) for (const lane of lanes) if (lane[i]) out.push(lane[i])
+    return out
   }
 
   // ---- mixes ---------------------------------------------------------------
@@ -319,8 +351,17 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
     }
     if (enabled('apple')) {
       builders.push(async () => {
-        // A few lists per artist, a different few every day.
-        const items = cached(today.slice(0, 4), (name) => mixSpec.ap(name, lang)).flatMap((r) => dailyOrder(r.items || [], userId, `apple:${r.artist}`, round).slice(0, 3))
+        // A few lists per artist, a different few every day; the artists take turns.
+        const lists = cached(pickSeeds(userId, 12, round), (name) => mixSpec.ap(name, lang)).map((r) => dailyOrder(r.items || [], userId, `apple:${r.artist}`, round))
+        const items = []
+        const seen = new Set()
+        for (let i = 0; i < 5; i++) {
+          for (const list of lists) {
+            if (!list[i] || seen.has(list[i].id) || items.length >= 30) continue
+            seen.add(list[i].id)
+            items.push(list[i])
+          }
+        }
         return shelf('mixes-apple', 'apple', 'playlists', items, { titleKey: 'player.discover.appleLists' })
       })
     }
@@ -344,7 +385,7 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
       const results = await Promise.all(seeds.slice(0, 8).map(async (name) => {
         const id = await dz.artistId(name)
         if (!id) return []
-        return (await dz.artistAlbums(id)).filter((a) => a.releaseDate && a.releaseDate >= cutoff)
+        return onlyWanted(userId, name, (await dz.artistAlbums(id)).filter((a) => a.releaseDate && a.releaseDate >= cutoff), (a) => a.id)
       }))
       const albums = results.flat().sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate)))
       const unique = [...new Map(albums.map((a) => [a.url, a])).values()].slice(0, 24)
@@ -356,7 +397,7 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
       builders.push(async () => {
         const id = await dz.artistId(name)
         if (!id) return null
-        const top = await dz.artistTop(id)
+        const top = await onlyWanted(userId, name, await dz.artistTop(id), (t) => t.providerIds?.deezerAlbum)
         // Only songs you do not own yet: the "fill your library" shelf.
         const missing = annotator.items(top, userId).filter((t) => !t.library)
         return shelf(`missing-${artistKey}`, 'deezer', 'tracks', dailyOrder(missing, userId, `missing:${artistKey}`, round).slice(0, 20), { titleKey: 'player.discover.missingFromArtist', titleVars: { artist: name }, seed: name })
@@ -408,12 +449,12 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
   async function discover(user, { lang, scope = 'all', round = 0 } = {}) {
     if (!getConfig().discoveryEnabled) return { enabled: false, shelves: [], partial: false, generatedAt: now() }
     const safeLang = normalizeLang(lang, normalizeLang(process.env.YT_LANG))
-    const builders = [
-      ...(scope === 'global' ? [] : mixBuilders(user.id, safeLang, round)),
-      ...(scope === 'global' ? [] : personalBuilders(user.id, round)),
-      ...(scope === 'personal' ? [] : await globalShelves(safeLang))
-    ]
-    const { shelves, partial } = await runBuilders(builders)
+    const [own, global] = await Promise.all([
+      runBuilders(scope === 'global' ? [] : [...mixBuilders(user.id, safeLang, round), ...personalBuilders(user.id, round)]),
+      runBuilders(scope === 'personal' ? [] : await globalShelves(safeLang))
+    ])
+    const shelves = [...own.shelves, ...takeTurns(global.shelves)]
+    const partial = own.partial || global.partial
     // Mix lookups still loading in the background: the client asks again soon.
     return { enabled: true, shelves: annotator.shelves(shelves, user.id), partial: partial || warming.size > 0, generatedAt: now(), lang: safeLang }
   }
@@ -447,6 +488,205 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
     return { preset, items: annotator.items(await yt.discover(preset, safeLang), user.id) }
   }
 
+  // ---- artists who share a name -------------------------------------------------
+  // Deezer often keeps them on one profile, so the releases of every profile
+  // with the name are read and each goes to the artist its record label
+  // belongs to (namesakes.js). Labels are looked up once and kept for good.
+
+  const labelLoads = new Map()
+  // `info`: also what the automatic division needs (releases seen before
+  // that was kept are read again).
+  function loadLabels(nameKey, name, albums, { info = false } = {}) {
+    if (labelLoads.has(nameKey)) return labelLoads.get(nameKey)
+    const queue = albums.filter((a) => namesakes.storedLabel('deezer', a.id) === null || (info && !namesakes.storedInfo('deezer', a.id)))
+    if (!queue.length || !deezer.albumInfo) return Promise.resolve()
+    let failed = null
+    const worker = async () => {
+      while (queue.length && !failed) {
+        const album = queue.shift()
+        try {
+          namesakes.rememberRelease('deezer', album.id, name, album.title, await deezer.albumInfo(album.id))
+        } catch (error) { failed = error }
+      }
+    }
+    const run = Promise.all([worker(), worker(), worker(), worker()])
+      .then(() => { if (failed) throw failed })
+      .finally(() => labelLoads.delete(nameKey))
+    labelLoads.set(nameKey, run)
+    return run
+  }
+
+  /**
+   * Every release listed under a name: { albums, profiles, pending }, each
+   * album with `label` (null while its lookup is on its way). `strict`: wait
+   * for all labels and fail when something could not be read. `info`: also
+   * the songs, people and genres of each.
+   */
+  async function nameReleases(name, { strict = false, budgetMs = 6000, info = false } = {}) {
+    const nameKey = nameKeyOf(name)
+    const rules = namesakes.rulesOf(nameKey)
+    // Artists known only by their own profiles need no label lookups.
+    const needed = info || Boolean(rules?.label.size || rules?.release.size)
+    const known = [...namesakes.members(nameKey).map((m) => m.deezer_id), ...(rules ? [...rules.profile.keys()].map((v) => v.replace('deezer:', '')) : [])]
+    const profiles = [...new Set([...(await dz.artistIds(name)), ...known].filter((id) => /^\d+$/.test(String(id || ''))))].slice(0, 8)
+    const lists = await Promise.all(profiles.map(async (id) => {
+      try { return (await dz.allAlbums(id)).map((a) => ({ ...a, artist: a.artist || name, providerIds: { ...a.providerIds, deezerArtist: a.providerIds?.deezerArtist || id } })) } catch (error) {
+        if (strict) throw error
+        return []
+      }
+    }))
+    const albums = [...new Map(lists.flat().map((a) => [String(a.id), a])).values()]
+    const until = now() + budgetMs
+    const labels = needed ? loadLabels(nameKey, name, albums, { info }) : Promise.resolve()
+    if (strict) await labels
+    else await timeout(labels.catch((error) => logger.debug?.(`[player] record labels of ${name}: ${error?.message || error}`)), budgetMs)
+    const labelled = albums.map((a) => ({ ...a, label: namesakes.storedLabel('deezer', a.id) ?? (needed ? null : '') }))
+    let pending = labelled.filter((a) => a.label === null || (info && !namesakes.storedInfo('deezer', a.id))).length
+    if (rules && needed && !pending) {
+      try { await placeUnknown(nameKey, name, labelled, strict ? Infinity : Math.max(500, until - now())) } catch (error) {
+        logger.debug?.(`[player] releases of ${name} not placed: ${error?.message || error}`)
+      }
+    }
+    return { albums: labelled, profiles, pending }
+  }
+
+  // Releases of a label nobody was given yet: whose they seem to be, from the
+  // songs, language and people of what is already divided.
+  async function placeUnknown(nameKey, name, albums, budgetMs) {
+    const owner = (a) => namesakes.pick(nameKey, { label: a.label, title: a.title, profile: `deezer:${a.providerIds.deezerArtist}` })
+    const unknown = albums.filter((a) => { const o = owner(a); return !o?.sure && !o?.guessed })
+    if (!unknown.length || !deezer.albumInfo) return
+    const reading = loadLabels(nameKey, name, albums, { info: true })
+    if (budgetMs === Infinity) await reading
+    else await timeout(reading, budgetMs)
+    if (albums.some((a) => !namesakes.storedInfo('deezer', a.id))) return
+    const release = (a) => ({ label: labelKey(a.label), title: a.title, ...namesakes.storedInfo('deezer', a.id) })
+    const artists = namesakes.members(nameKey).map((m) => ({ id: m.id, releases: albums.filter((a) => { const o = owner(a); return o?.sure && o.artistId === m.id }).map(release) }))
+    for (const a of unknown) {
+      const id = placeNamesake(artists, release(a), { self: nameKey })
+      if (id) namesakes.rememberGuess('deezer', a.id, id)
+    }
+  }
+
+  // Apple Music's own profiles of a name, by release title: a further sign.
+  const profilesOfName = (name, lang) => (enabled('apple') && apple.releasesOfName
+    ? cache.wrap(`ap:releases-of-name:${lang}:${normalizeKey(name)}`, TTL.applePlaylists, () => apple.releasesOfName(name, { lang }))
+    : Promise.resolve([]))
+
+  // Details of many albums, newest first; what is not read within the budget
+  // is counted as `pending` (asking again continues where this stopped).
+  async function albumDetails(releases, budgetMs) {
+    const details = new Map()
+    let next = 0
+    let stopped = false
+    await timeout(Promise.all(Array.from({ length: Math.min(4, releases.length) }, async () => {
+      while (next < releases.length && !stopped) {
+        const i = next++
+        const detail = await dz.album(releases[i].id).catch(() => null)
+        if (!stopped) details.set(i, detail)
+      }
+    })), budgetMs)
+    stopped = true
+    return { details: releases.map((_, i) => details.get(i) || null), pending: releases.length - details.size }
+  }
+
+  // The artist row of a shared name an online page is about.
+  function namesakeRow(name, deezerId = null) {
+    const own = deezerId && namesakes.rulesOf(nameKeyOf(name))?.profile.get(`deezer:${deezerId}`)
+    return namesakes.row(own) || namesakes.members(nameKeyOf(name))[0] || null
+  }
+
+  function ownerOf(row, album) {
+    if (album.label === null) return null
+    const owner = namesakes.pick(row.name_key, { label: album.label, title: album.title, profile: album.providerIds?.deezerArtist ? `deezer:${album.providerIds.deezerArtist}` : null })
+    return { artistId: owner?.artistId ?? namesakes.base(row.name_key)?.id ?? null, sure: Boolean(owner?.sure) }
+  }
+
+  // One artist of a shared name, with only their releases and songs.
+  async function namesakeCatalog(row, { withTop = true, strict = false } = {}) {
+    const { albums, pending } = await nameReleases(row.name, { strict })
+    const owners = new Map(albums.map((a) => [String(a.id), ownerOf(row, a)]))
+    const mine = albums.filter((a) => owners.get(String(a.id))?.artistId === row.id)
+      .map(({ label, ...a }) => ({ ...a, namesakeId: row.id, ...(owners.get(String(a.id)).sure ? {} : { unsure: true }) }))
+    const perProfile = new Map()
+    for (const a of mine) perProfile.set(a.providerIds.deezerArtist, (perProfile.get(a.providerIds.deezerArtist) || 0) + 1)
+    const main = [...perProfile].sort((a, b) => b[1] - a[1])[0]?.[0] || row.deezer_id || null
+    // Fans and related artists of a profile two artists share say nothing
+    // about the one with fewer releases on it.
+    const onMain = albums.filter((a) => a.providerIds.deezerArtist === main)
+    const exclusive = Boolean(main) && onMain.every((a) => owners.get(String(a.id))?.artistId === row.id)
+    const dominant = exclusive || (perProfile.get(main) || 0) * 2 > onMain.length
+    const [profile, tops, related] = await Promise.all([
+      main ? dz.artist(main).catch(() => null) : null,
+      withTop ? Promise.all([...perProfile.keys()].map((id) => dz.artistTopLong(id).catch(() => []))) : [],
+      withTop && dominant ? dz.artistRelated(main).catch(() => []) : []
+    ])
+    const artist = {
+      provider: 'deezer', kind: 'artist', id: main, url: null, ...(profile || {}),
+      title: row.name, artist: row.name, note: row.note || null, namesakeId: row.id,
+      fans: exclusive ? profile?.fans || null : null,
+      artworkUrl: row.no_photo ? null : profile?.artworkUrl || null
+    }
+    const top = tops.flat().filter((t) => owners.get(String(t.providerIds?.deezerAlbum))?.artistId === row.id)
+      .slice(0, 25).map((t) => ({ ...t, namesakeId: row.id }))
+    return { artist, albums: mine, top, related, pending, exclusive, row }
+  }
+
+  const songsOfArtist = db.prepare(`SELECT 1 FROM tracks t JOIN track_artists ta ON ta.track_id = t.id WHERE ta.artist_id = $id AND ${visibleSql('t', '$uid')} LIMIT 1`)
+  function annotatedArtist(user, artist) {
+    const item = annotator.items([artist], user.id)[0]
+    if (!artist.namesakeId) return item
+    return { ...item, library: songsOfArtist.get({ $id: artist.namesakeId, $uid: Number(user.id) || 0 }) ? { artistId: artist.namesakeId } : null }
+  }
+
+  /**
+   * What the online artist pages are built from. The artist is asked for by
+   * library artist (`artistId`), Deezer id or name.
+   */
+  async function artistCatalog({ id, name, artistId } = {}, { withTop = true } = {}) {
+    if (!enabled('deezer')) throw new DiscoveryError('PROVIDER_DISABLED', 'Online artist data needs Deezer to be enabled.', 409)
+    let wanted = String(name || '').slice(0, 200)
+    let deezerId = id ? requireId(id) : null
+    if (artistId) {
+      const row = namesakes.row(artistId)
+      if (!row) throw new DiscoveryError('NOT_FOUND', 'Artist not found.', 404)
+      if (namesakes.isSplit(row.name_key)) return namesakeCatalog(row, { withTop })
+      wanted = row.name
+      deezerId = row.deezer_id || null
+    }
+    const profile = deezerId ? await dz.artist(deezerId).catch(() => null) : null
+    const shared = [profile?.title, deezerId ? null : wanted].find((n) => n && namesakes.isSplit(nameKeyOf(n)))
+    if (shared) return namesakeCatalog(namesakeRow(shared, deezerId), { withTop })
+    if (!deezerId) {
+      deezerId = await dz.artistId(wanted)
+      // "A, B" is not an artist online: then the first of them.
+      const names = deezerId ? [] : artistCreditNames(wanted)
+      if (names.length > 1) deezerId = await dz.artistId(names[0])
+    }
+    if (!deezerId) throw new DiscoveryError('NOT_FOUND', 'Artist not found online.', 404)
+    const [artist, top, albums, related] = await Promise.all([
+      profile || dz.artist(deezerId).catch(() => null),
+      withTop ? dz.artistTop(deezerId).catch(() => []) : [],
+      dz.artistAlbums(deezerId).catch(() => []),
+      withTop ? dz.artistRelated(deezerId).catch(() => []) : []
+    ])
+    if (!artist) throw new DiscoveryError('NOT_FOUND', 'Artist not found online.', 404)
+    return { artist, albums, top, related, pending: 0, exclusive: true, row: null }
+  }
+
+  // Home shelves are built from artist names. Of a shared name only the
+  // releases of the artists the user follows are "theirs" (all of them when
+  // they follow none).
+  async function onlyWanted(userId, name, items, albumOf) {
+    const nameKey = nameKeyOf(name)
+    if (!namesakes.isSplit(nameKey) || !items.length) return items
+    const followed = namesakes.members(nameKey).filter((m) => isFollowed.get(Number(userId), m.id))
+    if (!followed.length) return items
+    const { albums } = await nameReleases(name, { budgetMs: 3000 })
+    const owners = new Map(albums.map((a) => [String(a.id), ownerOf(followed[0], a)?.artistId]))
+    return items.filter((item) => followed.some((m) => m.id === owners.get(String(albumOf(item)))))
+  }
+
   // ---- online detail pages ----------------------------------------------------
 
   function requireId(value) {
@@ -476,10 +716,32 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
     }
   }
 
-  async function onlineAlbum(user, { provider, id, url, artist } = {}) {
+  // An album opened before its artist's releases were ever listed: its label
+  // is read first, or it would open the wrong artist of a shared name.
+  async function learnLabel(album) {
+    const nameKey = primaryArtistKey(album.artist)
+    if (!nameKey || !namesakes.isSplit(nameKey) || namesakes.storedLabel('deezer', album.id) !== null || !deezer.albumInfo) return
+    try {
+      const info = await deezer.albumInfo(album.id)
+      namesakes.rememberRelease('deezer', album.id, namesakes.base(nameKey)?.name || album.artist, album.title, info)
+    } catch (error) {
+      logger.debug?.(`[player] label of ${album.title} not read: ${error?.message || error}`)
+    }
+  }
+
+  async function onlineAlbum(user, { provider, id, url, artist, lang } = {}) {
+    if (provider === 'apple') {
+      if (!apple?.album) throw new DiscoveryError('PROVIDER_DISABLED', 'Apple Music is not available.', 409)
+      const albumId = requireId(id)
+      if (!/^\d+$/.test(albumId)) throw new DiscoveryError('INVALID_ID', 'Invalid id.')
+      const data = await ap.album(albumId, normalizeLang(lang, normalizeLang(process.env.YT_LANG)))
+      if (!data) throw new DiscoveryError('NOT_FOUND', 'Album not found.', 404)
+      return withCompleteness(annotator.items([data.album], user.id)[0], annotator.items(data.tracks, user.id))
+    }
     if (provider === 'deezer') {
       const data = await dz.album(requireId(id))
       if (!data) throw new DiscoveryError('NOT_FOUND', 'Album not found.', 404)
+      await learnLabel(data.album)
       const links = await annotator.links(data.album.url)
       return withCompleteness(annotator.items([data.album], user.id)[0], annotator.items(data.tracks, user.id, { links }))
     }
@@ -619,33 +881,21 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
 
   // Artist page: by Deezer id, or by name (e.g. from a library artist page).
   // Albums you do not own are what makes "complete the discography" possible.
-  async function onlineArtist(user, { id, name } = {}) {
-    if (!enabled('deezer')) throw new DiscoveryError('PROVIDER_DISABLED', 'Online artist data needs Deezer to be enabled.', 409)
-    // "A, B" is not an artist online: then the first of them.
-    let artistId = id ? requireId(id) : await dz.artistId(String(name || '').slice(0, 200))
-    if (!artistId && !id) {
-      const names = artistCreditNames(String(name || '').slice(0, 200))
-      if (names.length > 1) artistId = await dz.artistId(names[0])
-    }
-    if (!artistId) throw new DiscoveryError('NOT_FOUND', 'Artist not found online.', 404)
-    const [artist, top, albums, related] = await Promise.all([
-      dz.artist(artistId).catch(() => null),
-      dz.artistTop(artistId).catch(() => []),
-      dz.artistAlbums(artistId).catch(() => []),
-      dz.artistRelated(artistId).catch(() => [])
-    ])
-    if (!artist) throw new DiscoveryError('NOT_FOUND', 'Artist not found online.', 404)
+  async function onlineArtist(user, query = {}) {
+    const { artist, top, albums, related, pending, exclusive, row } = await artistCatalog(query)
     const sorted = [...albums].sort((a, b) => String(b.releaseDate || '').localeCompare(String(a.releaseDate || '')))
     const annotatedAlbums = annotator.items(sorted, user.id)
     await checkOwnedAlbums(annotatedAlbums, user.id)
-    const mainArtist = annotator.items([artist], user.id)[0]
+    const mainArtist = annotatedArtist(user, artist)
     const relatedArtists = annotator.items(related, user.id)
     // The photos are already here: library artists keep them (no extra lookup).
-    for (const a of [mainArtist, ...relatedArtists]) {
-      if (a.library?.artistId && a.artworkUrl) artistPhotos?.remember(a.library.artistId, a.title, a.artworkUrl)
+    for (const a of [...(exclusive ? [mainArtist] : []), ...relatedArtists]) {
+      if (a.library?.artistId && a.artworkUrl && !namesakes.isSplit(nameKeyOf(a.title))) artistPhotos?.remember(a.library.artistId, a.title, a.artworkUrl)
     }
     return {
       artist: { ...mainArtist, follow: followState(user.id, mainArtist) },
+      // Others with this name, and releases whose label is still looked up.
+      ...(row ? { namesakes: namesakes.members(row.name_key).filter((m) => m.id !== row.id).map((m) => ({ id: m.id, name: m.name, note: m.note, library: Boolean(songsOfArtist.get({ $id: m.id, $uid: Number(user.id) || 0 })) })), pending } : {}),
       topTracks: annotator.items(top, user.id),
       albums: annotatedAlbums.filter((a) => a.recordType !== 'single'),
       singles: annotatedAlbums.filter((a) => a.recordType === 'single'),
@@ -658,29 +908,13 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
   // one entry per song, each marked when it is in the library already, so
   // missing ones can be picked and downloaded. Albums are read at most three
   // at a time and kept in the online cache like album pages.
-  async function onlineArtistTracks(user, { id, name } = {}) {
-    if (!enabled('deezer')) throw new DiscoveryError('PROVIDER_DISABLED', 'Online artist data needs Deezer to be enabled.', 409)
-    const wanted = String(name || '').slice(0, 200)
-    let artistId = id ? requireId(id) : await dz.artistId(wanted)
-    if (!artistId && !id) {
-      const names = artistCreditNames(wanted)
-      if (names.length > 1) artistId = await dz.artistId(names[0])
-    }
-    if (!artistId) throw new DiscoveryError('NOT_FOUND', 'Artist not found online.', 404)
-    const [artist, albums] = await Promise.all([dz.artist(artistId).catch(() => null), dz.artistAlbums(artistId).catch(() => [])])
-    if (!artist) throw new DiscoveryError('NOT_FOUND', 'Artist not found online.', 404)
-    const releases = [...albums].sort((a, b) => String(b.releaseDate || '').localeCompare(String(a.releaseDate || ''))).slice(0, 60)
-    const details = new Array(releases.length).fill(null)
-    let next = 0
-    await Promise.all(Array.from({ length: Math.min(3, releases.length) }, async () => {
-      while (next < releases.length) {
-        const i = next++
-        details[i] = await dz.album(releases[i].id).catch(() => null)
-      }
-    }))
+  async function onlineArtistTracks(user, query = {}) {
+    const { artist, albums, row } = await artistCatalog(query, { withTop: false })
+    const releases = [...albums].sort((a, b) => String(b.releaseDate || '').localeCompare(String(a.releaseDate || ''))).slice(0, MAX_RELEASES)
+    const { details, pending } = await albumDetails(releases, DETAILS_BUDGET_MS)
     // Compilations of the artist can carry other artists' songs: keep the
     // ones crediting this artist.
-    const own = new Set(artistCreditKeys(artist.title || wanted))
+    const own = new Set(artistCreditKeys(artist.title))
     const seen = new Set()
     const tracks = []
     details.forEach((detail, i) => {
@@ -691,15 +925,16 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
         const key = songKey(track.title, track.artist) || `${track.provider}:${track.id}`
         if (seen.has(key)) continue
         seen.add(key)
-        tracks.push({ ...track, year, recordType: releases[i].recordType || null })
-        if (tracks.length >= 800) return
+        tracks.push({ ...track, year, recordType: releases[i].recordType || null, ...(row ? { namesakeId: row.id } : {}) })
+        if (tracks.length >= 1500) return
       }
     })
     const items = annotator.items(tracks, user.id)
     return {
-      artist: annotator.items([artist], user.id)[0],
+      artist: annotatedArtist(user, artist),
       tracks: items,
       releases: releases.length,
+      pending,
       missing: items.filter((t) => !t.library).length
     }
   }
@@ -710,32 +945,11 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
   // them. A single's song that an album in the list has too (same song,
   // practically the same length) points at it (`sameAs`), so picking both
   // downloads it once.
-  const GAPS_MAX_RELEASES = 80
-  async function onlineArtistGaps(user, { id, name } = {}) {
-    if (!enabled('deezer')) throw new DiscoveryError('PROVIDER_DISABLED', 'Online artist data needs Deezer to be enabled.', 409)
-    const wanted = String(name || '').slice(0, 200)
-    let artistId = id ? requireId(id) : await dz.artistId(wanted)
-    if (!artistId && !id) {
-      const names = artistCreditNames(wanted)
-      if (names.length > 1) artistId = await dz.artistId(names[0])
-    }
-    if (!artistId) throw new DiscoveryError('NOT_FOUND', 'Artist not found online.', 404)
-    const [artist, top, albums] = await Promise.all([
-      dz.artist(artistId).catch(() => null),
-      dz.artistTop(artistId).catch(() => []),
-      dz.artistAlbums(artistId).catch(() => [])
-    ])
-    if (!artist) throw new DiscoveryError('NOT_FOUND', 'Artist not found online.', 404)
-    const releases = [...albums].sort((a, b) => String(b.releaseDate || '').localeCompare(String(a.releaseDate || ''))).slice(0, GAPS_MAX_RELEASES)
-    const details = new Array(releases.length).fill(null)
-    let next = 0
-    await Promise.all(Array.from({ length: Math.min(4, releases.length) }, async () => {
-      while (next < releases.length) {
-        const i = next++
-        details[i] = await dz.album(releases[i].id).catch(() => null)
-      }
-    }))
-    const own = new Set(artistCreditKeys(artist.title || wanted))
+  async function onlineArtistGaps(user, query = {}) {
+    const { artist, top, albums, row } = await artistCatalog(query)
+    const releases = [...albums].sort((a, b) => String(b.releaseDate || '').localeCompare(String(a.releaseDate || ''))).slice(0, MAX_RELEASES)
+    const { details, pending } = await albumDetails(releases, DETAILS_BUDGET_MS)
+    const own = new Set(artistCreditKeys(artist.title))
     const credited = (track) => !own.size || artistCreditKeys(track.artist).some((key) => own.has(key))
     // Songs already on their way (the wizard opened again while its first
     // picks download) are shown as downloading, not as missing.
@@ -754,7 +968,8 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
       if (!detail?.tracks?.length) continue
       const recordType = releases[i].recordType || detail.album?.recordType || 'album'
       // A compilation can carry other artists' songs: only this artist's.
-      const listed = recordType === 'compile' ? detail.tracks.filter(credited) : detail.tracks
+      const listed = (recordType === 'compile' ? detail.tracks.filter(credited) : detail.tracks)
+        .map((t) => (row ? { ...t, namesakeId: row.id } : t))
       if (!listed.length) continue
       const links = await annotator.links(detail.album?.url || releases[i].url)
       const releaseUrl = detail.album?.url || releases[i].url
@@ -804,9 +1019,10 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
       else popular.push(t)
     }
     return {
-      artist: annotator.items([artist], user.id)[0],
+      artist: annotatedArtist(user, artist),
       releases: releasesOut,
       popular,
+      pending,
       // Only what is pickable counts; `downloadingTracks` are on their way.
       missingTracks: releasesOut.reduce((n, r) => n + r.missing, 0) + popular.length,
       downloadingTracks
@@ -815,17 +1031,29 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
 
   // Follow state of an online artist: the library artist when the user has
   // their songs, else an artist kept only because someone follows it.
-  const artistIdByKey = db.prepare('SELECT id FROM artists WHERE name_key = ?')
   const isFollowed = db.prepare("SELECT 1 FROM favorites WHERE user_id = ? AND item_type = 'artist' AND item_id = ?")
   function followState(userId, artist) {
-    const artistId = artist.library?.artistId || artistIdByKey.get(normalizeKey(artist.title))?.id || null
+    const artistId = artist.library?.artistId || artist.namesakeId || artistOfProfile(nameKeyOf(artist.title), artist.provider === 'deezer' ? artist.id : null)
     return { artistId, following: Boolean(artistId && isFollowed.get(Number(userId), artistId)) }
   }
 
+  // Name and Deezer id a biography is looked up with; null for an artist who
+  // shares both with another one.
+  function biographySubject({ name, deezerId = null, artistId = null } = {}) {
+    const row = artistId ? namesakes.row(artistId) : null
+    const wanted = row?.name || name
+    if (!namesakes.isSplit(nameKeyOf(wanted))) return { name: wanted, deezerId: deezerId || row?.deezer_id || null }
+    const profiles = namesakes.rulesOf(nameKeyOf(wanted)).profile
+    const own = [...profiles].find(([value, id]) => (row ? id === row.id : value === `deezer:${deezerId}`))
+    return own ? { name: wanted, deezerId: own[0].replace('deezer:', '') } : null
+  }
+
   // Deezer photo of an artist (exact name only). undefined = cannot tell now.
-  async function artistPhotoUrl(name) {
+  async function artistPhotoUrl(name, artistId = null) {
     if (!enabled('deezer')) return undefined
-    const id = await dz.artistId(String(name || '').slice(0, 200))
+    const row = artistId ? namesakes.row(artistId) : null
+    const own = row && [...(namesakes.rulesOf(row.name_key)?.profile || [])].find(([, owner]) => owner === row.id)?.[0].replace('deezer:', '')
+    const id = own || row?.deezer_id || await dz.artistId(String(name || '').slice(0, 200))
     if (!id) return null
     const artist = await dz.artist(id)
     return artist?.artworkUrl || null
@@ -900,13 +1128,19 @@ export function createDiscovery({ db, cache, sources, annotator, getConfig, logg
   }
 
   // Deezer discography of an artist (by exact name or a known id), for the
-  // new-release watch. null when Deezer is off or the artist is unknown.
-  async function artistReleases(name, knownId = null) {
+  // new-release watch. null when Deezer is off or the artist is unknown. Of a
+  // shared name only the releases of this artist (`artistId`), `unsure` when
+  // no rule says whose they are.
+  async function artistReleases(name, knownId = null, artistId = null) {
     if (!enabled('deezer')) return null
-    const id = knownId || await dz.artistId(String(name || '').slice(0, 200))
+    const row = artistId ? namesakes.row(artistId) : null
+    if (row && namesakes.isSplit(row.name_key)) {
+      return { id: `split:${row.id}`, albums: (await namesakeCatalog(row, { withTop: false, strict: true })).albums }
+    }
+    const id = row?.deezer_id || (/^\d+$/.test(String(knownId || '')) ? knownId : null) || await dz.artistId(String(name || '').slice(0, 200))
     if (!id) return null
     return { id: String(id), albums: await dz.artistAlbums(id) }
   }
 
-  return { discover, searchShelf, mood, onlineAlbum, albumMissing, onlinePlaylist, onlineArtist, onlineArtistTracks, onlineArtistGaps, artistPhotoUrl, rememberArtistPhoto, artistMixes, artistReleases, seedArtists, mixSuggestions, radioSuggestions, autoplayRelated, moods: () => MOOD_PRESETS }
+  return { discover, searchShelf, mood, onlineAlbum, albumMissing, onlinePlaylist, onlineArtist, onlineArtistTracks, onlineArtistGaps, artistPhotoUrl, rememberArtistPhoto, artistMixes, artistReleases, nameReleases, profilesOfName, biographySubject, seedArtists, mixSuggestions, radioSuggestions, autoplayRelated, moods: () => MOOD_PRESETS }
 }

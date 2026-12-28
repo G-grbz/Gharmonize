@@ -14,7 +14,7 @@ const MAX_ARTISTS_PER_RUN = 60
 
 export function createReleaseWatch({ db, discovery, bridge, annotator = null, getUser, logger = console, now = () => Date.now(), checkEveryMs = DAY }) {
   const stmt = {
-    followedArtists: db.prepare(`SELECT ar.id, ar.name FROM favorites f JOIN artists ar ON ar.id = f.item_id
+    followedArtists: db.prepare(`SELECT ar.id, ar.name, ar.note FROM favorites f JOIN artists ar ON ar.id = f.item_id
       WHERE f.user_id = ? AND f.item_type = 'artist' ORDER BY f.created_at`),
     usersWithArtists: db.prepare("SELECT DISTINCT user_id FROM favorites WHERE item_type = 'artist'"),
     watch: db.prepare('SELECT * FROM artist_watch WHERE user_id = ? AND artist_id = ?'),
@@ -72,14 +72,15 @@ export function createReleaseWatch({ db, discovery, bridge, annotator = null, ge
     const watch = stmt.watch.get(user.id, artist.id)
     if (!force && watch?.checked_at && now() - watch.checked_at < checkEveryMs) return []
     let found
-    try { found = await discovery.artistReleases(artist.name, watch?.deezer_id || null) } catch (error) {
+    try { found = await discovery.artistReleases(artist.name, watch?.deezer_id || null, artist.id) } catch (error) {
       logger.debug?.(`[player] release check for ${artist.name} failed: ${error?.message || error}`)
       return []
     }
     if (!found) { stmt.touchWatch.run(user.id, artist.id, now()); return [] }
     const ids = found.albums.map((a) => String(a.id))
-    // First look: remember the discography, announce nothing.
-    if (!watch || watch.known === '[]' || !watch.deezer_id) {
+    // First look (also when another profile is watched from now on, or the
+    // name was split between artists): remember the discography, announce nothing.
+    if (!watch || watch.known === '[]' || !watch.deezer_id || watch.deezer_id !== found.id) {
       stmt.upsertWatch.run(user.id, artist.id, found.id, JSON.stringify(ids), now())
       return []
     }
@@ -91,11 +92,14 @@ export function createReleaseWatch({ db, discovery, bridge, annotator = null, ge
     const auto = settings(user.id).autoDownload && bridge.canDownload(user)
     for (const album of fresh) {
       const kindKey = album.recordType === 'single' ? 'single' : 'album'
+      // A shared name and a record label not seen before: it may be by the
+      // other artist, so it is announced but not downloaded.
+      const download = auto && !album.unsure
       stmt.notify.run(user.id, 'release', String(album.title || '').slice(0, 300), String(album.artist || artist.name).slice(0, 300),
         /^https:\/\//.test(String(album.artworkUrl || '')) ? album.artworkUrl : null,
         `/online/album?provider=deezer&id=${encodeURIComponent(album.id)}`,
-        JSON.stringify({ ...album, recordKind: kindKey, autoDownload: auto }), now())
-      if (auto) {
+        JSON.stringify({ ...album, recordKind: kindKey, autoDownload: download, artistId: artist.id, ...(artist.note ? { note: artist.note } : {}) }), now())
+      if (download) {
         try { await bridge.request(user, { ...album, kind: 'album' }) } catch (error) {
           logger.debug?.(`[player] auto-download of ${album.title} failed: ${error?.code || error?.message}`)
         }

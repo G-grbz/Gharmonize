@@ -184,9 +184,9 @@ class Api(private val servers: ServerManager, private val prefs: Prefs, private 
   }
 
   /** Follow an artist by name from an online page (also artists with no songs here yet). */
-  suspend fun setOnlineArtistFollowed(name: String, deezerId: String?, value: Boolean): Boolean {
-    val res = if (value) request("PUT", "/follows/artists", JSONObject().put("name", name).put("deezerId", deezerId ?: JSONObject.NULL))
-      else request("DELETE", "/follows/artists?name=${enc(name)}")
+  suspend fun setOnlineArtistFollowed(name: String, deezerId: String?, value: Boolean, artistId: Long? = null): Boolean {
+    val res = if (value) request("PUT", "/follows/artists", JSONObject().put("name", name).put("deezerId", deezerId ?: JSONObject.NULL).put("artistId", artistId ?: JSONObject.NULL))
+      else request("DELETE", "/follows/artists?name=${enc(name)}" + (deezerId?.let { "&deezerId=${enc(it)}" } ?: "") + (artistId?.let { "&artistId=$it" } ?: ""))
     return res.optBoolean("favorite", value)
   }
 
@@ -210,7 +210,7 @@ class Api(private val servers: ServerManager, private val prefs: Prefs, private 
 
   suspend fun onlineAlbum(item: OnlineItem): JSONObject = when (item.provider) {
     "youtube" -> get("/online/album?provider=youtube&url=${enc(item.url)}&artist=${enc(item.artist)}")
-    else -> get("/online/album?provider=${item.provider}&id=${enc(item.id)}")
+    else -> get("/online/album?provider=${item.provider}&id=${enc(item.id)}&lang=${enc(java.util.Locale.getDefault().language)}")
   }
 
   /** Songs of a library album that are not in the library yet (Deezer). */
@@ -241,9 +241,9 @@ class Api(private val servers: ServerManager, private val prefs: Prefs, private 
   }
 
   /** Artist biography (Wikipedia, language order chosen on the server); null when none. */
-  suspend fun artistBio(name: String, deezerId: String?, lang: String): JSONObject? {
-    val bio = get("/online/artist-bio?name=${enc(name)}&lang=${enc(lang)}" + (deezerId?.let { "&deezerId=${enc(it)}" } ?: "")).optJSONObject("bio")
-    synchronized(bioCache) { bioCache[bioKey(name, deezerId, lang)] = bio ?: NO_BIO }
+  suspend fun artistBio(name: String, deezerId: String?, lang: String, artistId: Long? = null): JSONObject? {
+    val bio = get("/online/artist-bio?name=${enc(name)}&lang=${enc(lang)}" + (deezerId?.let { "&deezerId=${enc(it)}" } ?: "") + (artistId?.let { "&artistId=$it" } ?: "")).optJSONObject("bio")
+    synchronized(bioCache) { bioCache[bioKey(name, deezerId, lang, artistId)] = bio ?: NO_BIO }
     return bio
   }
 
@@ -252,10 +252,10 @@ class Api(private val servers: ServerManager, private val prefs: Prefs, private 
    * is built again (a page header scrolled away and back), so the page does
    * not jump while it loads a second time.
    */
-  fun cachedArtistBio(name: String, deezerId: String?, lang: String): JSONObject? =
-    synchronized(bioCache) { bioCache[bioKey(name, deezerId, lang)] }?.takeIf { it !== NO_BIO }
+  fun cachedArtistBio(name: String, deezerId: String?, lang: String, artistId: Long? = null): JSONObject? =
+    synchronized(bioCache) { bioCache[bioKey(name, deezerId, lang, artistId)] }?.takeIf { it !== NO_BIO }
 
-  private fun bioKey(name: String, deezerId: String?, lang: String) = "$lang|${deezerId.orEmpty()}|$name"
+  private fun bioKey(name: String, deezerId: String?, lang: String, artistId: Long?) = "$lang|${deezerId.orEmpty()}|${artistId ?: ""}|$name"
   private val NO_BIO = JSONObject()
   private val bioCache = object : LinkedHashMap<String, JSONObject>(64, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JSONObject>?) = size > 60
@@ -265,15 +265,30 @@ class Api(private val servers: ServerManager, private val prefs: Prefs, private 
   suspend fun mood(preset: String, lang: String): JSONObject = get("/discover/mood/${enc(preset)}?lang=${enc(lang)}")
 
   /** Every song of an artist online (newest first), owned ones carry their library id. */
-  suspend fun onlineArtistTracks(name: String): List<OnlineItem> =
-    get("/online/artist/tracks?name=${enc(name)}").optJSONArray("tracks").mapObjects(::parseOnline)
+  suspend fun onlineArtistTracks(name: String, artistId: Long? = null): List<OnlineItem> =
+    wholeDiscography("/online/artist/tracks?" + artistQuery(null, name, artistId)).optJSONArray("tracks").mapObjects(::parseOnline)
+
+  // The server reads a long discography in several goes (`pending` releases left).
+  private suspend fun wholeDiscography(path: String): JSONObject {
+    var answer = get(path)
+    var tries = 0
+    while (answer.optInt("pending") > 0 && tries++ < 12) answer = get(path)
+    return answer
+  }
 
   /** "Complete the discography": releases the library lacks songs of (with their songs) + missing popular songs. */
-  suspend fun onlineArtistGaps(id: String?, name: String?): JSONObject =
-    if (!id.isNullOrBlank()) get("/online/artist/gaps?id=${enc(id)}") else get("/online/artist/gaps?name=${enc(name ?: "")}")
+  suspend fun onlineArtistGaps(id: String?, name: String?, artistId: Long? = null): JSONObject =
+    wholeDiscography("/online/artist/gaps?" + artistQuery(id, name, artistId))
 
-  suspend fun onlineArtist(id: String?, name: String?): JSONObject =
-    if (!id.isNullOrBlank()) get("/online/artist?id=${enc(id)}") else get("/online/artist?name=${enc(name ?: "")}")
+  suspend fun onlineArtist(id: String?, name: String?, artistId: Long? = null): JSONObject =
+    get("/online/artist?" + artistQuery(id, name, artistId))
+
+  // The library artist decides when known: several artists can share a name.
+  private fun artistQuery(id: String?, name: String?, artistId: Long?): String = when {
+    artistId != null -> "artistId=$artistId&name=${enc(name ?: "")}"
+    !id.isNullOrBlank() -> "id=${enc(id)}"
+    else -> "name=${enc(name ?: "")}"
+  }
 
   /** Songs that fit a playlist: library songs and new ones in one list. */
   suspend fun playlistSuggestions(id: Long, round: Int = 0) = get("/playlists/$id/suggestions?round=$round").optJSONArray("items").mapObjects(::parseOnline)

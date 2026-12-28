@@ -5,10 +5,11 @@
 import { app } from '../app.js'
 import { get, post, api } from '../api.js'
 import { h, t, icon, iconButton, artwork, contextMenu, fmtLong, fmtNumber, plural, emptyState, toast, toastError } from '../dom.js'
-import { hero, actionBar, onlineTrackList, shelf, onlineCard, playOnline, providerName, createPlaylistFlow, grid, setTint, refreshPlaylists, artistBio, selectButton } from '../components.js'
+import { onlineArtistRoute, hero, actionBar, onlineTrackList, shelf, onlineCard, playOnline, providerName, createPlaylistFlow, grid, setTint, refreshPlaylists, artistBio, selectButton } from '../components.js'
 import { downloadButton } from '../downloads.js'
 import { discographyCard } from '../discographyWizard.js'
 import { saveButton } from '../playlistSave.js'
+import { namesakeLinks } from './detail.js'
 
 function sourceMenu(item) {
   const link = item.url || item.sourceUrl
@@ -59,13 +60,11 @@ function playFirst(tracks, context) {
 }
 
 async function albumView(query) {
-  const data = await get('/online/album', { provider: query.get('provider'), id: query.get('id'), url: query.get('url'), artist: query.get('artist') })
+  const data = await get('/online/album', { provider: query.get('provider'), id: query.get('id'), url: query.get('url'), artist: query.get('artist'), lang: document.documentElement.lang || 'en' })
   const album = data.album
   const tracks = data.tracks || []
   const context = { label: album.title }
-  const artistLink = album.providerIds?.deezerArtist
-    ? h('a', { href: `#/online/artist?id=${album.providerIds.deezerArtist}`, text: album.artist })
-    : album.artist ? h('a', { href: `#/online/artist?name=${encodeURIComponent(album.artist)}`, text: album.artist }) : null
+  const artistLink = album.artist ? h('a', { href: `#${onlineArtistRoute(album)}`, text: album.artist }) : null
   const root = h('div', { class: 'detail' },
     hero({
       art: artwork(album.artworkUrl, { alt: album.title, placeholder: 'album', seed: album.title, lazy: false }),
@@ -157,6 +156,8 @@ async function playlistView(query) {
 // follow carries on once its songs are downloaded.
 function onlineFollowButton(artist) {
   let on = Boolean(artist.follow?.following)
+  // The profile matters: another artist can have the same name.
+  const who = { name: artist.title, deezerId: artist.provider === 'deezer' ? artist.id : null, artistId: artist.namesakeId || null }
   const btn = h('button', { type: 'button', class: ['btn', 'btn--outline', 'btn--pill', on && 'is-on'] })
   const paint = () => { btn.classList.toggle('is-on', on); btn.textContent = on ? t('player.artist.following') : t('player.artist.follow') }
   paint()
@@ -164,8 +165,8 @@ function onlineFollowButton(artist) {
     btn.disabled = true
     try {
       const res = on
-        ? await api('/follows/artists', { method: 'DELETE', query: { name: artist.title } })
-        : await api('/follows/artists', { method: 'PUT', body: { name: artist.title, deezerId: artist.provider === 'deezer' ? artist.id : null } })
+        ? await api('/follows/artists', { method: 'DELETE', query: who })
+        : await api('/follows/artists', { method: 'PUT', body: who })
       on = Boolean(res.favorite)
       paint()
       toast(on ? t('player.favorite.added') : t('player.favorite.removed'))
@@ -175,7 +176,7 @@ function onlineFollowButton(artist) {
 }
 
 async function artistView(query) {
-  const data = await get('/online/artist', { id: query.get('id'), name: query.get('name') })
+  const data = await get('/online/artist', { id: query.get('id'), name: query.get('name'), artistId: query.get('artistId') })
   const artist = data.artist
   // In the library: one page for both (library rows + every online row).
   if (artist.library?.artistId) {
@@ -189,9 +190,9 @@ async function artistView(query) {
     hero({
       art: artwork(artist.artworkUrl, { alt: artist.title, round: true, placeholder: 'user', seed: artist.title, lazy: false }),
       round: true,
-      kind: `${t('player.kind.artist')} · ${providerName(artist.provider)}`,
+      kind: [t('player.kind.artist'), artist.note, providerName(artist.provider)].filter(Boolean).join(' · '),
       title: artist.title,
-      meta: [artist.fans ? t('player.online.fans', { n: fmtNumber(artist.fans) }) : null, data.albums.length ? plural(data.albums.length, 'player.count.album', 'player.count.albums') : null]
+      meta: [artist.fans ? t('player.online.fans', { n: fmtNumber(artist.fans) }) : null, data.albums.length ? plural(data.albums.length, 'player.count.album', 'player.count.albums') : null, ...namesakeLinks(data.namesakes)]
     }))
   const extra = [onlineFollowButton(artist), sourceMenu(artist)]
   root.append(playable(data.topTracks) ? actionBar({ onPlay: () => playFirst(data.topTracks, context), extra }) : h('div', { class: 'action-bar' }, ...extra))
@@ -202,7 +203,7 @@ async function artistView(query) {
   if (data.singles.length) root.append(shelf({ title: t('player.artist.singlesEps'), items: data.singles, render: (item, i) => onlineCard(item, data.singles, i) }))
   const bioSlot = h('div', { class: 'hero__bio', hidden: true })
   root.querySelector('.hero')?.append(bioSlot)
-  artistBio(bioSlot, { name: artist.title, deezerId: artist.provider === 'deezer' ? artist.id : null })
+  artistBio(bioSlot, { name: artist.title, deezerId: artist.provider === 'deezer' ? artist.id : null, artistId: artist.namesakeId || null })
   if (data.related.length) root.append(shelf({ title: t('player.artist.related'), items: data.related, render: (item, i) => onlineCard(item, data.related, i) }))
   return { node: root, hero: true }
 }

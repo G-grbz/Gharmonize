@@ -9,6 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -149,6 +154,7 @@ private fun MainUi(theme: String, resumeTick: Int, open: String?, onOpened: () -
     runCatching { com.gharmonize.player.data.parseOnline(org.json.JSONObject(raw)) }.getOrNull()?.let { state.navigate(Route.OnlineAlbum(it)) }
     onOpened()
   }
+  ReleaseTextFocus(playerOpen = state.top == Route.NowPlaying)
   BackHandler(enabled = state.stack.size > 1) { state.back() }
 
   Box(Modifier.fillMaxSize()) {
@@ -172,6 +178,33 @@ private fun MainUi(theme: String, resumeTick: Int, open: String?, onOpened: () -
       // Selection handlers in a covered list must not consume the first Back.
       BackHandler { state.back() }
       NowPlayingScreen(state)
+    }
+  }
+}
+
+/**
+ * A text field keeps the focus after its keyboard was hidden, also under the
+ * full player. The keyboard then came back over whatever was open whenever a
+ * sheet, menu or dialog closed. Hiding the keyboard or opening the full player
+ * ends the input; the text stays. The focus moves to an invisible spot: merely
+ * cleared, Android may hand it straight back to the first field of the page.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ReleaseTextFocus(playerOpen: Boolean) {
+  val rest = remember { androidx.compose.ui.focus.FocusRequester() }
+  val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+  val shown = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+  var wasShown by remember { mutableStateOf(false) }
+  Box(Modifier.size(1.dp).focusRequester(rest).focusable())
+  LaunchedEffect(shown) {
+    if (wasShown && !shown) runCatching { rest.requestFocus() }
+    wasShown = shown
+  }
+  LaunchedEffect(playerOpen) {
+    if (playerOpen) {
+      runCatching { rest.requestFocus() }
+      keyboard?.hide()
     }
   }
 }
@@ -231,7 +264,7 @@ private fun PageScaffold(state: AppState, page: Route, visible: Boolean, theme: 
         is Route.Artist -> ArtistScreen(state, r.id)
         is Route.Playlist -> PlaylistScreen(state, r.id)
         is Route.OnlineAlbum -> OnlineAlbumScreen(state, r.item)
-        is Route.OnlineArtist -> OnlineArtistScreen(state, r.id, r.name)
+        is Route.OnlineArtist -> OnlineArtistScreen(state, r.id, r.name, r.artistId)
         is Route.Mix -> MixScreen(state, r.id)
         Route.Stats -> StatsScreen(state)
         Route.Equalizer -> EqualizerScreen(state)

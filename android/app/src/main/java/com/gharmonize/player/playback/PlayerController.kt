@@ -113,7 +113,7 @@ class PlayerController(private val context: Context) {
     playbackState == Player.STATE_BUFFERING && playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE)
 
   fun toggle() { controller?.let { if (it.shouldShowPause()) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } } }
-  fun next() { controller?.seekToNextMediaItem() }
+  fun next() { if (!PlaybackService.continueQueue()) controller?.seekToNextMediaItem() }
   fun previous() { controller?.seekToPrevious() }
   fun seekTo(ms: Long) { controller?.seekTo(ms) }
   fun jumpTo(i: Int) { controller?.let { it.seekTo(i, 0); it.play() } }

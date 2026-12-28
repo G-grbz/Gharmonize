@@ -56,6 +56,8 @@ class PlaybackService : MediaLibraryService() {
   private var autoplayRevision = 0L
   private var autoplayAttempted = false
   private var autoplayAttemptedAtEnd = false
+  /** "Next" was pressed on the last song: go on as soon as songs arrive. */
+  private var skipWhenContinued = false
   // The queue and position are kept on the phone (QueueStore) so the last
   // song is back, paused, after the app or the phone restarts.
   private var lastQueueSave = 0L
@@ -209,6 +211,7 @@ class PlaybackService : MediaLibraryService() {
 
   override fun onCreate() {
     super.onCreate()
+    running = this
     val app = application as App
     val http = DefaultHttpDataSource.Factory()
       .setUserAgent("GharmonizePlayer-Android")
@@ -316,6 +319,7 @@ class PlaybackService : MediaLibraryService() {
     }
     session = null
     scope.cancel()
+    if (running === this) running = null
     super.onDestroy()
   }
 
@@ -409,13 +413,38 @@ class PlaybackService : MediaLibraryService() {
     autoplayJob = null
     autoplayAttempted = false
     autoplayAttemptedAtEnd = false
+    skipWhenContinued = false
+  }
+
+  // Nothing of the queue is left after the current song. With "repeat all" a
+  // list the user chose starts again; one song picked alone (a search result)
+  // is not a list and continues with similar ones.
+  private fun needsContinuation(player: Player): Boolean {
+    val timeline = player.currentTimeline
+    if (timeline.isEmpty || player.repeatMode == Player.REPEAT_MODE_ONE) return false
+    if (timeline.getNextWindowIndex(player.currentMediaItemIndex, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled) != C.INDEX_UNSET) return false
+    if (player.repeatMode == Player.REPEAT_MODE_OFF) return true
+    return (0 until player.mediaItemCount).count { player.getMediaItemAt(it).mediaMetadata.extras?.getBoolean("auto") != true } <= 1
+  }
+
+  /** "Next" on the last song: waits for the continuation, asking again if needed. */
+  private fun continueNow(): Boolean {
+    val player = mainPlayer ?: return false
+    if (!(application as App).prefs.autoplay || !needsContinuation(player) ||
+      player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("downloadsOnly") == true) return false
+    skipWhenContinued = true
+    if (autoplayJob?.isActive == true) return true
+    autoplayAttempted = false
+    autoplayAttemptedAtEnd = false
+    keepPlaying(player)
+    return true
   }
 
   /** Fetch a continuation as soon as playback reaches the last queue item. */
   private fun keepPlaying(player: ExoPlayer) {
     val app = application as App
-    if (!app.prefs.autoplay || autoplayJob?.isActive == true || player.repeatMode != Player.REPEAT_MODE_OFF) return
-    if (!player.playWhenReady || player.playbackState == Player.STATE_IDLE || player.nextMediaItemIndex != C.INDEX_UNSET) return
+    if (!app.prefs.autoplay || autoplayJob?.isActive == true || !needsContinuation(player)) return
+    if (!skipWhenContinued && (!player.playWhenReady || player.playbackState == Player.STATE_IDLE)) return
     val item = player.currentMediaItem ?: return
     if (item.mediaMetadata.extras?.getBoolean("downloadsOnly") == true) return
     val ended = player.playbackState == Player.STATE_ENDED
@@ -426,10 +455,10 @@ class PlaybackService : MediaLibraryService() {
     val queue = (0 until player.mediaItemCount).map(player::getMediaItemAt)
     autoplayJob = scope.launch(Dispatchers.Main) {
       val next = autoplayItems(app.api, item, queue)
+      if (next.isEmpty() && revision == autoplayRevision) skipWhenContinued = false
       if (next.isEmpty() || session?.player !== player || revision != autoplayRevision ||
-        player.currentMediaItem?.mediaId != item.mediaId || player.nextMediaItemIndex != C.INDEX_UNSET ||
-        !app.prefs.autoplay || player.repeatMode != Player.REPEAT_MODE_OFF) return@launch
-      val resume = player.playWhenReady && player.playbackState == Player.STATE_ENDED
+        player.currentMediaItem?.mediaId != item.mediaId || !needsContinuation(player) || !app.prefs.autoplay) return@launch
+      val resume = skipWhenContinued || (player.playWhenReady && player.playbackState == Player.STATE_ENDED)
       autoplayJob = null
       player.addMediaItems(next)
       if (resume) {
@@ -454,6 +483,12 @@ class PlaybackService : MediaLibraryService() {
   }
 
   companion object {
+    @android.annotation.SuppressLint("StaticFieldLeak") // cleared in onDestroy
+    private var running: PlaybackService? = null
+
+    /** True when "next" is taken care of: similar songs follow the last one. */
+    fun continueQueue(): Boolean = running?.continueNow() == true
+
     /** "t:<trackId>" → library stream, "p:<uri>" → online preview clip (https or ghp://preview/…). */
     fun withPlayableUri(item: MediaItem): MediaItem {
       val id = item.mediaId

@@ -393,6 +393,44 @@ const MIGRATIONS = [
   // queued download starts (the same song may be asked for on another release).
   `
   ALTER TABLE downloads ADD COLUMN forced INTEGER NOT NULL DEFAULT 0;
+  `,
+  // v18–v21: never released, but test builds used these numbers; skipped so
+  // their databases get the next step too.
+  'SELECT 1', 'SELECT 1', 'SELECT 1', 'SELECT 1',
+  // v22: artists who share a name (see namesakes.js). Each has a row of their
+  // own: the first keeps the plain name_key, the others "<name_key>\x1f<n>".
+  // artist_rules says whose a record label / release / Deezer profile is, and
+  // artist_releases remembers the labels of the releases listed under a name.
+  `
+  ALTER TABLE artists ADD COLUMN note TEXT;
+  ALTER TABLE artists ADD COLUMN deezer_id TEXT;
+  -- The photo on the shared store profile is somebody else's.
+  ALTER TABLE artists ADD COLUMN no_photo INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE tracks ADD COLUMN label TEXT;
+  ALTER TABLE tracks ADD COLUMN artist_profile TEXT;
+  CREATE TABLE artist_rules (
+    name_key TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('label', 'release', 'profile')),
+    value TEXT NOT NULL,
+    artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+    PRIMARY KEY (name_key, kind, value)
+  );
+  CREATE INDEX artist_rules_artist_idx ON artist_rules(artist_id);
+  CREATE TABLE artist_releases (
+    provider TEXT NOT NULL,
+    release_id TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    title_key TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (provider, release_id)
+  );
+  CREATE INDEX artist_releases_title_idx ON artist_releases(name_key, title_key);
+  `  ,
+  // v23: what the automatic division of a shared name is made from (`info`:
+  // titles, people, genres) and whose a release of an unknown label seems to be.
+  `
+  ALTER TABLE artist_releases ADD COLUMN info TEXT;
+  ALTER TABLE artist_releases ADD COLUMN guess INTEGER;
   `
 ]
 

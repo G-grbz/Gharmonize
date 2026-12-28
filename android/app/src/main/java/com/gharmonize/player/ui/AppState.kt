@@ -35,7 +35,7 @@ sealed interface Route {
   data class Artist(val id: Long) : Route
   data class Playlist(val id: Long) : Route
   data class OnlineAlbum(val item: OnlineItem) : Route
-  data class OnlineArtist(val id: String?, val name: String?) : Route
+  data class OnlineArtist(val id: String?, val name: String?, val artistId: Long? = null) : Route
   data object Stats : Route
   data class Mix(val id: String) : Route
   data class Wrapped(val year: Int) : Route

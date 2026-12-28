@@ -38,6 +38,8 @@ function fixturePatch(tags) {
   if (tags.year) patch.date = String(tags.year)
   const track = countPair(tags.trackNumber)
   if (track) patch.track = track
+  if (tags.label) patch.labels = [tags.label]
+  if (tags.copyright) patch.copyright = tags.copyright
   if (tags.comment) patch.comments = { text: String(tags.comment) }
   const native = {}
   for (const item of tags.userDefinedText || []) native[`TXXX:${item.description}`] = item.value

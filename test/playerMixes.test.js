@@ -5,7 +5,7 @@ import { tmpDir } from './fixtures/playerAudio.mjs'
 
 import { openPlayerDatabase } from '../modules/player/db.js'
 import { createCatalog } from '../modules/player/catalog.js'
-import { createMixes, seededRandom, seededShuffle, spreadArtists, isRealGenre, genreFamilyKey } from '../modules/player/mixes.js'
+import { createMixes, seededRandom, seededShuffle, spreadArtists, isRealGenre, genreFamilyKey, genreKindKey } from '../modules/player/mixes.js'
 import { createStats, streaks, rangeBounds, listenerTraits } from '../modules/player/stats.js'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -100,7 +100,7 @@ test('autoplay radio: a few songs by the artist (also saved under another spelli
   const catalog = createCatalog(db)
   const items = catalog.similarTracks(1, {
     seedIds: [1], excludeIds: [1], artist: 'Rocky', limit: 15,
-    perArtist: 2, seedArtistMax: 3, spread: true, preferHistory: true, fill: true
+    perArtist: 2, seedArtistMax: 3, spread: true, radio: true, fill: true
   })
   const key = (tr) => tr.artist.toLowerCase()
   const rocky = items.filter((tr) => key(tr) === 'rocky')
@@ -111,6 +111,34 @@ test('autoplay radio: a few songs by the artist (also saved under another spelli
   const counts = new Map()
   for (const tr of items) counts.set(key(tr), (counts.get(key(tr)) || 0) + 1)
   assert.ok([...counts.values()].every((n) => n <= 2), 'at most two songs per artist')
+})
+
+test('autoplay radio: random songs of the genre in any spelling, seldom ones heard before', async (t) => {
+  const { db, run } = await seed(t)
+  assert.equal(genreKindKey('Turkish Hip-Hop/Rap'), genreKindKey('Rap/Hip Hop'))
+  assert.equal(genreKindKey('Halk'), genreKindKey('Folk'))
+  assert.equal(genreKindKey('Music'), '')
+  assert.notEqual(genreKindKey('Rock'), genreKindKey('Pop'))
+  for (let a = 0; a < 40; a++) {
+    run('INSERT INTO artists (id, name, name_key, created_at) VALUES (?, ?, ?, 0)', 100 + a, `Rapper ${a}`, `rapper ${a}`)
+    run(`INSERT INTO tracks (id, library_id, rel_path, size, mtime_ms, title, artist_id, artist_name, genre, duration, added_at, updated_at)
+      VALUES (?, 1, ?, 1, 0, ?, ?, ?, ?, 200, 0, 0)`, 1000 + a, `rap/${a}.mp3`, `Rap ${a}`, 100 + a, `Rapper ${a}`, a % 2 ? 'Turkish Hip-Hop/Rap' : 'Rap/Hip Hop')
+    if (a >= 1 && a <= 12) run('INSERT INTO play_stats (user_id, track_id, play_count, last_played_at) VALUES (1, ?, 5, ?)', 1000 + a, Date.now())
+  }
+  const catalog = createCatalog(db)
+  const radio = (options) => catalog.similarTracks(1, { limit: 15, perArtist: 2, seedArtistMax: 3, spread: true, radio: true, fill: true, ...options })
+  const lists = Array.from({ length: 5 }, () => radio({ seedIds: [1000], artist: 'Rapper 0' }))
+  for (const list of lists) {
+    assert.equal(list.length, 15)
+    assert.ok(list.every((tr) => genreKindKey(tr.genre) === 'hip hop rap'), list.map((tr) => tr.genre).join(', '))
+  }
+  const heard = lists.flat().filter((tr) => tr.id >= 1001 && tr.id <= 1012).length
+  assert.ok(heard < 12, `${heard} of 75 heard before`)
+  assert.ok(new Set(lists.map((list) => list.map((tr) => tr.id).join())).size > 1, 'another selection each time')
+  // A song without a genre: the one of the artist's other songs.
+  run(`INSERT INTO tracks (id, library_id, rel_path, size, mtime_ms, title, artist_id, artist_name, genre, duration, added_at, updated_at)
+    VALUES (2000, 1, 'x.mp3', 1, 0, 'No genre', 100, 'Rapper 0', 'Music', 200, 0, 0)`)
+  assert.ok(radio({ seedIds: [2000], artist: 'Rapper 0' }).every((tr) => genreKindKey(tr.genre) === 'hip hop rap'))
 })
 
 test('genre mixes: one per genre (spellings merged), many artists, daily', async (t) => {

@@ -54,10 +54,10 @@ import java.util.Locale
  * up / down keys) and the source. Nothing is shown when none is found.
  */
 @Composable
-fun TvArtistBio(name: String, deezerId: String?, modifier: Modifier = Modifier) {
+fun TvArtistBio(name: String, deezerId: String?, modifier: Modifier = Modifier, artistId: Long? = null) {
   val lang = Locale.getDefault().language
-  val bio = rememberLoad("tv-artist-bio", name, deezerId, initial = { App.instance.api.cachedArtistBio(name, deezerId, lang) }) {
-    App.instance.api.cachedArtistBio(name, deezerId, lang) ?: runCatching { App.instance.api.artistBio(name, deezerId, lang) }.getOrNull()
+  val bio = rememberLoad("tv-artist-bio", name, deezerId, artistId, initial = { App.instance.api.cachedArtistBio(name, deezerId, lang, artistId) }) {
+    App.instance.api.cachedArtistBio(name, deezerId, lang, artistId) ?: runCatching { App.instance.api.artistBio(name, deezerId, lang, artistId) }.getOrNull()
   }.value ?: return
   val text = bio.optString("text").ifBlank { return }
   val source = stringResource(R.string.bio_source, bio.optString("source", "Wikipedia"), bio.optString("lang").uppercase())

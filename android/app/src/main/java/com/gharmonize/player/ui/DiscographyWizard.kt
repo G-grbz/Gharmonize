@@ -138,7 +138,7 @@ private fun gapSummary(online: JSONObject): String {
  * whole discography is here") when nothing is missing.
  */
 @Composable
-fun DiscographyCard(state: AppState, online: JSONObject, artistName: String, quietWhenComplete: Boolean = false) {
+fun DiscographyCard(state: AppState, online: JSONObject, artistName: String, quietWhenComplete: Boolean = false, artistId: Long? = null) {
   val text = gapSummary(online)
   val hasAlbums = (online.optJSONArray("albums")?.length() ?: 0) > 0
   val shape = RoundedCornerShape(16.dp)
@@ -166,7 +166,7 @@ fun DiscographyCard(state: AppState, online: JSONObject, artistName: String, qui
       try {
         val artist = online.optJSONObject("artist")
         val id = artist?.optString("id")?.takeIf { artist.optString("provider") == "deezer" && it.isNotBlank() }
-        val loaded = parseGaps(state.api.onlineArtistGaps(id, if (id == null) artistName else null))
+        val loaded = parseGaps(state.api.onlineArtistGaps(id, artistName, artistId))
         // One full round of the animation even when the answer was cached.
         val wait = 650 - (System.currentTimeMillis() - began)
         if (wait > 0) delay(wait)
@@ -294,7 +294,8 @@ private fun DiscographySheet(state: AppState, gaps: Gaps, onDismiss: () -> Unit)
         Text(stringResource(R.string.gaps_select_all), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
       }
       HorizontalDivider()
-      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      val list = androidx.compose.foundation.lazy.rememberLazyListState()
+      LazyColumn(Modifier.weight(1f).listInSheet(list), state = list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((type, label) in GROUPS) {
           val own = gaps.releases.filter { groupOf(it) == type }
           if (own.isEmpty()) continue

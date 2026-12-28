@@ -44,7 +44,7 @@ function summary(albums, missingTop) {
  * page can tell (the full check happens when the wizard opens).
  * `data`: the /online/artist answer, `name`: the artist name for the lookup.
  */
-export function discographyCard(data, { name = null, topCount = 10, quietWhenComplete = false } = {}) {
+export function discographyCard(data, { name = null, artistId = data.artist?.namesakeId || null, topCount = 10, quietWhenComplete = false } = {}) {
   const albums = data.albums || []
   const missingTop = (data.topTracks || []).slice(0, topCount).filter((tr) => !tr.library).length
   const text = summary(albums, missingTop)
@@ -74,7 +74,13 @@ export function discographyCard(data, { name = null, topCount = 10, quietWhenCom
     const started = performance.now()
     try {
       const artist = data.artist || {}
-      const gaps = await get('/online/artist/gaps', artist.provider === 'deezer' && artist.id ? { id: artist.id } : { name: name || artist.title })
+      const query = artistId ? { artistId, name: name || artist.title } : artist.provider === 'deezer' && artist.id ? { id: artist.id } : { name: name || artist.title }
+      let gaps = await get('/online/artist/gaps', query)
+      // A long discography is read in several goes.
+      for (let i = 0; gaps.pending && i < 12 && card.isConnected; i += 1) {
+        label.textContent = t('player.artist.releasesPending', { n: gaps.pending })
+        gaps = await get('/online/artist/gaps', query)
+      }
       // Let the animation finish one round even when the answer was cached.
       const wait = 650 - (performance.now() - started)
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))

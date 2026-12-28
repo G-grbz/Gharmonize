@@ -366,6 +366,10 @@
   <string name="disc_ytMixes">YouTube Music mix\'lerin</string>
   <string name="disc_ytFeatured">Sanatçılarının yer aldığı listeler</string>
   <string name="disc_dzMixes">Deezer mix\'lerin</string>
+  <string name="disc_apTopSongs">Apple Music\'te en çok dinlenenler</string>
+  <string name="disc_apTopAlbums">Apple Music\'te en çok dinlenen albümler</string>
+  <string name="disc_apTopPlaylists">Apple Music\'te en çok dinlenen listeler</string>
+  <string name="disc_apSource">Apple Music\'ten</string>
   <string name="disc_appleLists">Apple Music: sanatçılarının listeleri</string>
   <string name="disc_spLists">Spotify: sanatçılarının listeleri</string>
   <string name="all_songs">Tüm şarkılar</string>

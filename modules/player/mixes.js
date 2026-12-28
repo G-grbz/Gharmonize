@@ -68,6 +68,14 @@ export function genreFamilyKey(genre) {
   return [...new Set(words)].sort().join(' ')
 }
 
+// Coarser, for "more in this genre": country names and other languages do not
+// set songs apart ("Turkish Hip-Hop/Rap" = "Rap/Hip Hop", "Halk" = "Folk").
+// Empty for tags that say nothing ("Music", "Other").
+const GENRE_WORDS = { halk: 'folk', arabesk: 'arabesque', turkish: '', türkçe: '', türk: '', music: '', müzik: '', müziği: '', other: '', unknown: '' }
+export function genreKindKey(genre) {
+  return [...new Set(genreFamilyKey(genre).split(' ').map((word) => GENRE_WORDS[word] ?? word).filter(Boolean))].sort().join(' ')
+}
+
 // URL-safe, stable id part: "Rap/Hip Hop" → "rap-hip-hop", "Özgün" → "özgün".
 function genreSlug(genre) {
   return String(genre || '').toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60)

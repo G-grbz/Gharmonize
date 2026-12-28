@@ -2,9 +2,10 @@ import { youtubeSourceKey } from './sourceKey.js'
 import { normalizeKey } from './scanner.js'
 import { buildFtsQuery } from './catalog.js'
 import { visibleSql } from './access.js'
+import { namesakesOf } from './namesakes.js'
 
-export { cleanTitleForMatch, primaryArtistKey } from './songKey.js'
-import { cleanTitleForMatch, primaryArtistKey } from './songKey.js'
+export { cleanTitleForMatch, primaryArtistKey, albumBaseKey } from './songKey.js'
+import { cleanTitleForMatch, primaryArtistKey, albumBaseKey, EDITION_RE } from './songKey.js'
 
 // YouTube uploads often put "Artist - Title" in the title field.
 export function splitArtistFromTitle(title, artist) {
@@ -17,19 +18,6 @@ export function splitArtistFromTitle(title, artist) {
     return { title: parts.slice(1).join(' - '), artist: parts[0] }
   }
   return { title: raw, artist }
-}
-
-// "Wake Up - Single", "Wake Up (EP)", "Wake Up [Deluxe Edition]" → "wake up".
-// Stores label the same release differently; the base title is what counts.
-const EDITION_RE = /\s*(?:[-–—:]\s*(?:single|ep|e\.p\.)|[([{]\s*(?:single|ep|e\.p\.|deluxe(?:\s+(?:edition|version))?|expanded(?:\s+edition)?|remaster(?:ed)?(?:\s+\d{4})?|\d{4}\s+remaster(?:ed)?|bonus track version|special edition)\s*[)\]}])\s*$/i
-export function albumBaseKey(title) {
-  let text = String(title || '').trim()
-  for (let i = 0; i < 3; i++) {
-    const next = text.replace(EDITION_RE, '').trim()
-    if (next === text) break
-    text = next
-  }
-  return normalizeKey(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 export function artistsMatch(a, b) {
@@ -52,6 +40,7 @@ export function createLibraryMatcher(db) {
   // All lookups are scoped to what the given user ($uid) may see: a song that
   // only exists in someone else's private library is "not in your library".
   const VIS = visibleSql('t', '$uid')
+  const namesakes = namesakesOf(db)
   const bySource = db.prepare(`SELECT t.id FROM tracks t WHERE t.source_key = $key AND ${VIS} LIMIT 1`)
   const byIsrc = db.prepare(`SELECT t.id FROM tracks t WHERE t.isrc = $isrc AND ${VIS} LIMIT 1`)
   // Songs whose title has every word: shortest titles first, so the song with
@@ -71,7 +60,10 @@ export function createLibraryMatcher(db) {
   // An artist credited on one of the album's songs (duets, features): a
   // store lists "A feat. B" singles among B's releases too.
   const albumCredit = db.prepare(`SELECT 1 FROM tracks t JOIN track_artists ta ON ta.track_id = t.id JOIN artists ar ON ar.id = ta.artist_id
-    WHERE t.album_id = $album AND ar.name_key IN ($key, $primary) AND ${VIS} LIMIT 1`)
+    WHERE t.album_id = $album AND (ar.name_key IN ($key, $primary) OR (ar.name_key > $key || char(31) AND ar.name_key < $key || char(32))) AND ${VIS} LIMIT 1`)
+  // Artists who share a name: is this song / album the wanted one's?
+  const creditsArtist = db.prepare('SELECT 1 FROM track_artists WHERE track_id = ? AND artist_id = ?')
+  const albumCreditsArtist = db.prepare('SELECT 1 FROM tracks t JOIN track_artists ta ON ta.track_id = t.id WHERE t.album_id = ? AND ta.artist_id = ? LIMIT 1')
   const uidOf = (userId) => Number(userId) || 0
   const albumOfTrackStmt = db.prepare('SELECT album_id FROM tracks WHERE id = ?')
   function albumOfTrack(trackId) { return albumOfTrackStmt.get(Number(trackId))?.album_id || null }
@@ -81,7 +73,9 @@ export function createLibraryMatcher(db) {
   // on another release (or with another ISRC) is often another recording
   // (a re-recording, a live take): it only counts when its length is
   // practically the same, as on a compilation.
-  function findTrack({ title, artist, album, isrc, duration, url } = {}, userId) {
+  // `namesakeId`: the library artist it is by, known on the pages of artists
+  // who share their name.
+  function findTrack({ title, artist, album, isrc, duration, url, namesakeId } = {}, userId) {
     const $uid = uidOf(userId)
     const sourceKey = youtubeSourceKey(url)
     if (sourceKey) {
@@ -107,6 +101,7 @@ export function createLibraryMatcher(db) {
     const wantDuration = Number(duration) || 0
     for (const row of rows) {
       if (cleanTitleForMatch(row.title) !== wantTitle) continue
+      if (namesakeId && !creditsArtist.get(row.id, namesakeId)) continue
       if (!artistsMatch(row.artist_name, split.artist) && !artistsMatch(row.album_artist, split.artist)) continue
       const haveDuration = Number(row.duration) || 0
       // Same song, very different length → probably another version.
@@ -126,7 +121,7 @@ export function createLibraryMatcher(db) {
   }
 
   // Returns { id, trackCount } for an online album, or null.
-  function findAlbum({ title, artist } = {}, userId) {
+  function findAlbum({ title, artist, namesakeId } = {}, userId) {
     const want = albumBaseKey(title)
     if (!want) return null
     // Candidates: same title, or the same title followed by an edition label.
@@ -138,16 +133,24 @@ export function createLibraryMatcher(db) {
     for (const row of albumCandidates.all({ $key: normalizeKey(title), $prefix: prefix, $uid: uidOf(userId) })) {
       if (row.track_count <= 0 || albumBaseKey(row.title) !== want) continue
       if (!artistsMatch(row.artist_name, artist) && !credited(row.id)) continue
+      if (namesakeId && !albumCreditsArtist.get(row.id, namesakeId)) continue
       if (!best || row.track_count > best.trackCount) best = { id: row.id, trackCount: row.track_count }
     }
     return best
   }
 
-  // Returns the library artist id for an artist name, or null.
-  function findArtist(name, userId) {
+  // Returns the library artist id for an artist name, or null. `profile`:
+  // the store profile ("deezer:<id>") when it is known.
+  function findArtist(name, userId, { profile = null } = {}) {
     const full = normalizeKey(name)
     if (!full) return null
     const $uid = uidOf(userId)
+    if (namesakes.isSplit(full)) {
+      const own = profile && namesakes.rulesOf(full).profile.get(profile)
+      const keys = namesakes.members(full).sort((a, b) => Number(b.id === own) - Number(a.id === own)).map((m) => m.name_key)
+      for (const $key of keys) { const hit = artistByKey.get({ $key, $uid }); if (hit) return hit.id }
+      return null
+    }
     const hit = artistByKey.get({ $key: full, $uid })
     if (hit) return hit.id
     const primary = primaryArtistKey(name)

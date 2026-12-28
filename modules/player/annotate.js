@@ -1,4 +1,4 @@
-import { songKey } from './songKey.js'
+import { songKey, primaryArtistKey } from './songKey.js'
 
 // The library song a mapped song was downloaded as: the core matched the
 // album / playlist song to a YouTube video (`links`, its mapping cache) and
@@ -16,7 +16,24 @@ export function linkedTrack(matcher, links, song, userId) {
 // Adds "already in your library" and "downloading now" badges to online items,
 // so every client can show play / download / progress consistently. Library
 // matches are per user: a song in a library you cannot see is not "yours".
-export function createAnnotator({ matcher, bridge, catalog, mappedLinks = async () => [] }) {
+export function createAnnotator({ matcher, bridge, catalog, namesakes = null, mappedLinks = async () => [] }) {
+  // Songs and albums of a name several artists share say whose they are
+  // (`namesakeId`), so a client opens the right artist and nobody's song is
+  // taken for the other's.
+  function withNamesake(item) {
+    if (!namesakes || item.namesakeId || !['track', 'album'].includes(item.kind)) return item
+    const nameKey = primaryArtistKey(item.artist)
+    if (!nameKey || !namesakes.isSplit(nameKey)) return item
+    const deezer = item.provider === 'deezer'
+    const albumId = deezer ? (item.kind === 'album' ? item.id : item.providerIds?.deezerAlbum) : null
+    const owner = namesakes.pick(nameKey, {
+      label: (albumId && namesakes.storedLabel('deezer', albumId)) || '',
+      title: item.kind === 'album' ? item.title : item.album || item.title,
+      profile: item.providerIds?.deezerArtist ? `deezer:${item.providerIds.deezerArtist}` : null
+    })
+    return owner?.artistId ? { ...item, namesakeId: owner.artistId } : item
+  }
+
   function libraryOf(item, userId) {
     if (item.kind === 'track') {
       const id = matcher.findTrack(item, userId)
@@ -27,7 +44,7 @@ export function createAnnotator({ matcher, bridge, catalog, mappedLinks = async 
       return album ? { albumId: album.id, trackCount: album.trackCount, complete: !item.trackCount || album.trackCount >= item.trackCount } : null
     }
     if (item.kind === 'artist') {
-      const id = matcher.findArtist(item.title || item.artist, userId)
+      const id = matcher.findArtist(item.title || item.artist, userId, { profile: item.provider === 'deezer' ? `deezer:${item.id}` : null })
       return id ? { artistId: id } : null
     }
     return null
@@ -39,7 +56,8 @@ export function createAnnotator({ matcher, bridge, catalog, mappedLinks = async 
   }
 
   // `links`: the mapping cache of the album / playlist these songs belong to.
-  function items(list = [], userId, { links: mapped = null } = {}) {
+  function items(given = [], userId, { links: mapped = null } = {}) {
+    const list = given.map(withNamesake)
     const urls = list.filter((i) => i.kind !== 'artist').map((i) => i.url)
     const active = bridge.activeBySources(urls)
     const done = bridge.libraryBySources ? bridge.libraryBySources(urls, userId) : new Map()

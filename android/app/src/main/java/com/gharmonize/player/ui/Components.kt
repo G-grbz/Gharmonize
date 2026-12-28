@@ -155,9 +155,9 @@ fun AlbumCard(state: AppState, album: Album, onPick: (() -> Unit)? = null) =
 @Composable
 fun ArtistCard(state: AppState, artist: Artist, onPick: (() -> Unit)? = null) =
   // Followed from an online page, no songs here yet: open the online page.
-  Card(artist.name, stringResource(R.string.kind_artist), artist.artwork, round = true) {
+  Card(artist.name, artist.note.ifBlank { stringResource(R.string.kind_artist) }, artist.artwork, round = true) {
     onPick?.invoke()
-    state.navigate(if (artist.onlineOnly) Route.OnlineArtist(null, artist.name) else Route.Artist(artist.id))
+    state.navigate(if (artist.onlineOnly) Route.OnlineArtist(null, artist.name, artist.id) else Route.Artist(artist.id))
   }
 
 @Composable

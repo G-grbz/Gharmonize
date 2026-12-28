@@ -10,7 +10,8 @@ import { LibraryError } from './libraries.js'
 import { CatalogError, clampLimit, clampOffset } from './catalog.js'
 import { BridgeError } from './bridge.js'
 import { OnlineError, freshDeezerPreview } from './online.js'
-import { DiscoveryError } from './discovery.js'
+import { DiscoveryError, normalizeLang } from './discovery.js'
+import { ArtistSplitError } from './artistSplit.js'
 import { FollowError } from './follows.js'
 import { HealthError } from './health.js'
 import { SearchHistoryError } from './searchHistory.js'
@@ -31,7 +32,7 @@ async function defaultAdminBridge() {
   return { getSession: mod.getAdminSessionFromRequest, verifyPassword: mod.verifyAdminPassword }
 }
 
-const KNOWN_ERRORS = [PlayerAuthError, LibraryError, CatalogError, BridgeError, OnlineError, DiscoveryError, FollowError, HealthError, SearchHistoryError]
+const KNOWN_ERRORS = [PlayerAuthError, LibraryError, CatalogError, BridgeError, OnlineError, DiscoveryError, ArtistSplitError, FollowError, HealthError, SearchHistoryError]
 
 function sendError(res, status, code, message) {
   res.set('Cache-Control', 'no-store')
@@ -343,6 +344,14 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
     res.json({ items: catalog.artistTracks(id, uid(req), { sort: String(req.query.sort || 'album'), limit: req.query.limit, offset: req.query.offset }) })
   })
 
+  // Artists who share a name: whose the releases and labels are. For the
+  // whole library, so only for administrators.
+  router.get('/artists/:id/namesakes', requireAdmin, rateLimit(60, 60_000), async (req, res) => {
+    res.json(await ctx.artistSplit.describe(intParam(req.params.id), { deezerRelease: req.query.release, lang: normalizeLang(req.query.lang) }))
+  })
+  router.put('/artists/:id/namesakes', requireAdmin, (req, res) => res.json(ctx.artistSplit.save(intParam(req.params.id), req.body || {})))
+  router.delete('/artists/:id/namesakes', requireAdmin, (req, res) => res.json(ctx.artistSplit.merge(intParam(req.params.id))))
+
   // ---- mixes & listening statistics ---------------------------------------------
 
   router.get('/mixes', requireUser, (req, res) => res.json({ items: ctx.mixes.list(uid(req)) }))
@@ -369,11 +378,12 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
   // artists with no songs here yet).
   router.put('/follows/artists', requireUser, (req, res) => {
     const body = req.body || {}
-    const result = catalog.followArtistByName(uid(req), body.name, true)
+    const result = catalog.followArtistByName(uid(req), body.name, true, { deezerId: body.deezerId, artistId: body.artistId })
     if (body.deezerId && result.id) discovery.rememberArtistPhoto?.(result.id, String(body.deezerId)).catch(() => {})
     res.json(result)
   })
-  router.delete('/follows/artists', requireUser, (req, res) => res.json(catalog.followArtistByName(uid(req), req.query.name, false)))
+  router.delete('/follows/artists', requireUser, (req, res) => res.json(
+    catalog.followArtistByName(uid(req), req.query.name, false, { deezerId: req.query.deezerId, artistId: req.query.artistId })))
   router.put('/favorites/:type/:id', requireUser, (req, res) => res.json(catalog.setFavorite(uid(req), req.params.type, intParam(req.params.id), true)))
   router.delete('/favorites/:type/:id', requireUser, (req, res) => res.json(catalog.setFavorite(uid(req), req.params.type, intParam(req.params.id), false)))
 
@@ -412,8 +422,8 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
   // More songs like the ones just played, for "keep playing" at the end of the
   // queue: a few by the same artist (also inside collaborations, spread out,
   // never first), related artists and songs their radio plays (Deezer, when
-  // enabled), the same genre; listened songs first within each tier, topped
-  // up from the library so it never ends.
+  // enabled), the same genre; drawn at random, preferring songs not heard
+  // (lately), topped up from the library so it never ends.
   router.get('/autoplay', requireUser, rateLimit(120, 60_000), async (req, res) => {
     const ids = (value) => String(value || '').split(',').map((v) => Number.parseInt(v, 10)).filter((n) => n > 0).slice(0, 300)
     const userId = uid(req)
@@ -435,7 +445,7 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
       perArtist: 2,
       seedArtistMax: 3,
       spread: true,
-      preferHistory: true,
+      radio: true,
       fill: true
     }) })
   })
@@ -525,7 +535,7 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
     res.json(await discovery.mood(req.playerUser, String(req.params.preset), { lang: req.query.lang }))
   })
   router.get('/online/album', requireUser, rateLimit(60, 60_000), async (req, res) => {
-    res.json(await discovery.onlineAlbum(req.playerUser, { provider: req.query.provider, id: req.query.id, url: req.query.url, artist: req.query.artist }))
+    res.json(await discovery.onlineAlbum(req.playerUser, { provider: req.query.provider, id: req.query.id, url: req.query.url, artist: req.query.artist, lang: req.query.lang }))
   })
   router.get('/online/playlist', requireUser, rateLimit(60, 60_000), async (req, res) => {
     const data = await discovery.onlinePlaylist(req.playerUser, { provider: req.query.provider, id: req.query.id, url: req.query.url, mix: req.query.mix })
@@ -564,30 +574,33 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
   // provider is switched off.
   router.get('/online/artist-bio', requireUser, rateLimit(60, 60_000), async (req, res) => {
     if (!biography || !(getConfig().onlineProviders || []).length) return res.json({ bio: null })
-    res.json({ bio: await biography.get({ name: req.query.name, deezerId: req.query.deezerId, lang: req.query.lang }) })
+    // Of artists who share a name, only one with a store profile of their own
+    // can be told apart there: better no biography than somebody else's.
+    const who = discovery.biographySubject({ name: req.query.name, deezerId: req.query.deezerId, artistId: req.query.artistId })
+    res.json({ bio: who ? await biography.get({ ...who, lang: req.query.lang }) : null })
   })
   router.get('/online/artist', requireUser, rateLimit(60, 60_000), async (req, res) => {
-    res.json(await discovery.onlineArtist(req.playerUser, { id: req.query.id, name: req.query.name }))
+    res.json(await discovery.onlineArtist(req.playerUser, { id: req.query.id, name: req.query.name, artistId: req.query.artistId }))
   })
   // All of an artist's songs online (to pick and download the missing ones).
   router.get('/online/artist/tracks', requireUser, rateLimit(20, 60_000), async (req, res) => {
-    res.json(await discovery.onlineArtistTracks(req.playerUser, { id: req.query.id, name: req.query.name }))
+    res.json(await discovery.onlineArtistTracks(req.playerUser, { id: req.query.id, name: req.query.name, artistId: req.query.artistId }))
   })
   // "Complete the discography" wizard: missing releases with their songs.
   router.get('/online/artist/gaps', requireUser, rateLimit(20, 60_000), async (req, res) => {
-    res.json(await discovery.onlineArtistGaps(req.playerUser, { id: req.query.id, name: req.query.name }))
+    res.json(await discovery.onlineArtistGaps(req.playerUser, { id: req.query.id, name: req.query.name, artistId: req.query.artistId }))
   })
 
   // A whole store album (an album card, "download"): the songs the library
   // already has are left out, so a partly owned album only gets its missing
   // songs and a complete one is reported as owned. Any failure → the album.
-  const STORE_ALBUM_RE = /^https:\/\/(?:www\.deezer\.com\/(?:[a-z]{2}\/)?album\/(\d+)|open\.spotify\.com\/album\/([A-Za-z0-9]+))(?:[/?#]|$)/
+  const STORE_ALBUM_RE = /^https:\/\/(?:www\.deezer\.com\/(?:[a-z]{2}\/)?album\/(\d+)|open\.spotify\.com\/album\/([A-Za-z0-9]+)|music\.apple\.com\/([a-z]{2})\/album\/(?:[^/?#]+\/)?(\d+))(?:[/?#]|$)/
   async function withAlbumGaps(user, item) {
     if (item?.kind !== 'album' || (Array.isArray(item.only) && item.only.length)) return item
     const m = STORE_ALBUM_RE.exec(String(item.url || ''))
     if (!m) return item
     try {
-      const data = await discovery.onlineAlbum(user, m[1] ? { provider: 'deezer', id: m[1] } : { provider: 'spotify', id: m[2] })
+      const data = await discovery.onlineAlbum(user, m[1] ? { provider: 'deezer', id: m[1] } : m[2] ? { provider: 'spotify', id: m[2] } : { provider: 'apple', id: m[4], lang: m[3] })
       const tracks = data?.tracks || []
       const missing = tracks.filter((tr) => !tr.library)
       if (!tracks.length || missing.length === tracks.length) return item

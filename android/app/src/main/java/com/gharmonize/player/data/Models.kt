@@ -59,6 +59,8 @@ data class Artist(
   val singles: List<Track> = emptyList(),
   /** Followed from an online page, no songs in the library (yet). */
   val onlineOnly: Boolean = false,
+  /** Tells artists who share a name apart ("Karadeniz"). */
+  val note: String = "",
 )
 
 data class Playlist(
@@ -98,6 +100,9 @@ data class OnlineItem(
   val libraryTrack: Track? get() = raw.optJSONObject("library")?.optJSONObject("track")?.let(::parseTrack)
   val owned: Boolean get() = libraryTrackId != null || libraryAlbumId != null || libraryArtistId != null
   /** Mixes without a link the download pipeline can read (Deezer artist mixes): songs are downloaded one by one. */
+  val artistNote: String get() = raw.strOrNull("note") ?: ""
+  /** Which of several artists with one name this is about (library artist id). */
+  val namesakeId: Long? get() = raw.longOrNull("namesakeId")
   val downloadable: Boolean get() = raw.optBoolean("downloadable", true)
   val isMix: Boolean get() = !raw.isNull("mix") && raw.optString("mix").isNotBlank()
   /** Stable key for caches: mixes may have no url. */
@@ -268,6 +273,7 @@ fun parseArtist(o: JSONObject): Artist = Artist(
   topTracks = o.optJSONArray("topTracks").mapObjects(::parseTrack),
   singles = o.optJSONArray("singles").mapObjects(::parseTrack),
   onlineOnly = o.has("trackCount") && o.optInt("trackCount") == 0,
+  note = o.strOrNull("note") ?: "",
 )
 
 fun parsePlaylist(o: JSONObject): Playlist = Playlist(

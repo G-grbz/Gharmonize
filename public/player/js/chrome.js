@@ -55,12 +55,13 @@ function notificationsButton() {
     const art = update
       ? h('img', { src: '/src/logo.png', alt: '', class: 'notif-row__art notif-row__art--app', width: 40, height: 40, decoding: 'async' })
       : artwork(n.artworkUrl, { cls: 'notif-row__art', placeholder: 'album', seed: n.title })
-    const el = h('button', { type: 'button', class: ['notif-row', !n.read && 'is-unread', update && 'notif-row--update'] },
+    const row = h('button', { type: 'button', class: ['notif-row', !n.read && 'is-unread', update && 'notif-row--update'] },
       art,
       h('span', { class: 'notif-row__text' },
         h('b', { text: n.title }),
-        h('small', { text: [n.body, kind, fmtRelative(n.createdAt)].filter(Boolean).join(' · ') })))
-    el.addEventListener('click', async () => {
+        h('small', { text: [n.data?.note ? `${n.body} (${n.data.note})` : n.body, kind, fmtRelative(n.createdAt)].filter(Boolean).join(' · ') }),
+        n.data?.unsure ? h('small', { class: 'notif-row__ask', text: t('player.namesakes.unsure') }) : null))
+    row.addEventListener('click', async () => {
       close()
       try { await post('/notifications/read', { ids: [n.id] }) } catch {}
       refresh()
@@ -68,7 +69,13 @@ function notificationsButton() {
         if (/^https:\/\/github\.com\//.test(String(n.link || ''))) window.open(n.link, '_blank', 'noopener')
       } else if (n.link) app.nav(n.link)
     })
-    return el
+    // Not the artist you follow, only the same name: tell them apart.
+    if (!app.isAdmin() || !n.data?.artistId) return row
+    const split = iconButton('users', t('player.namesakes.notThem'), () => {
+      close()
+      import('./namesakes.js').then((m) => m.openNamesakes(n.data.artistId, { release: n.data.provider === 'deezer' ? n.data.id : null, name: n.body }))
+    }, { cls: 'notif-item__split', size: 18 })
+    return h('div', { class: 'notif-item' }, row, split)
   }
   btn.addEventListener('click', async () => {
     if (panel) return close()
@@ -1151,20 +1158,25 @@ function buildFullPlayer() {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus() }
   })
   // Touch: swipe up opens the queue sheet, swipe down closes it (or the
-  // player), swipe left / right changes the song.
+  // player), swipe left / right changes the song. Scrolling the list back to
+  // its top, also with several quick flicks, never closes the sheet: only a
+  // pull that starts at the top of a resting list does.
   let start = null
+  let listMovedAt = 0
+  sheetBody.addEventListener('scroll', () => { listMovedAt = performance.now() }, { passive: true })
+  const listAtTop = () => sheetBody.scrollTop <= 0 && performance.now() - listMovedAt > 500
   root.addEventListener('touchstart', (e) => {
     if (wideFullPlayer.matches) return
     const inSheet = Boolean(e.target.closest('.np-sheet'))
-    start = (!inSheet && e.target.closest('.lyrics, input, select')) || ring.owns(e.target, e.touches[0].clientX, e.touches[0].clientY) ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, inSheet, atTop: sheetBody.scrollTop <= 0 }
+    start = (!inSheet && e.target.closest('.lyrics, input, select')) || ring.owns(e.target, e.touches[0].clientX, e.touches[0].clientY) ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, inSheet, startedAt: performance.now(), atTop: !sheetBody.contains(e.target) || listAtTop() }
   }, { passive: true })
   root.addEventListener('touchend', (e) => {
     if (!start) return
     const dx = e.changedTouches[0].clientX - start.x
     const dy = e.changedTouches[0].clientY - start.y
-    const { inSheet, atTop } = start
+    const { inSheet, atTop, startedAt } = start
     start = null
-    if (inSheet) { if (dy > 90 && Math.abs(dx) < 80 && atTop) closeSheet(); return }
+    if (inSheet) { if (dy > 90 && Math.abs(dx) < 80 && atTop && (listMovedAt < startedAt || !sheetBody.contains(e.target))) closeSheet(); return }
     if (dy < -90 && Math.abs(dx) < 80) return openSheet('queue')
     if (dy > 110 && Math.abs(dx) < 80) return close()
     if (Math.abs(dx) > 70 && Math.abs(dy) < 70) swipeTo(dx < 0 ? 'next' : 'prev')
@@ -1185,7 +1197,12 @@ function buildFullPlayer() {
     if (wideFullPlayer.matches) return
     const inSheet = Boolean(e.target.closest('.np-sheet'))
     if (!inSheet && e.target.closest('.lyrics')) return
-    if (inSheet && (e.deltaY > 0 || sheetBody.scrollTop > 0)) { wheel = 0; return }
+    if (inSheet && (e.deltaY > 0 || (sheetBody.contains(e.target) && !listAtTop()))) {
+      // The wheel is still turning from scrolling the list up.
+      if (sheetBody.scrollTop <= 0 && e.deltaY < 0) listMovedAt = Math.max(listMovedAt, performance.now() - 250)
+      wheel = 0
+      return
+    }
     wheel += e.deltaY
     clearTimeout(wheelTimer)
     wheelTimer = setTimeout(() => { wheel = 0 }, 250)

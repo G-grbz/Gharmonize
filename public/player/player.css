@@ -2521,6 +2521,185 @@ textarea.input {
   font-size: 13px;
 }
 
+.gap-footer .btn {
+  flex: none;
+}
+
+/* Artists who share a name. */
+.names__people,.names__list {
+  display: grid;
+  gap: 8px;
+}
+
+.names__people {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.names__c0 {
+  --who: var(--accent);
+  --on-who: var(--on-accent);
+}
+
+.names__c1 {
+  --who: #f59e0b;
+}
+
+.names__c2 {
+  --who: #10b981;
+}
+
+.names__c3 {
+  --who: #ec4899;
+}
+
+.names__c4 {
+  --who: #06b6d4;
+}
+
+.names__c5 {
+  --who: #a3a3a3;
+}
+
+.names__person {
+  background: var(--hover);
+  border-left: 3px solid var(--who);
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+}
+
+.names__dot {
+  background: var(--who);
+  border-radius: 50%;
+  color: var(--on-who, #0b0f16);
+  display: grid;
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  height: 26px;
+  place-items: center;
+  width: 26px;
+}
+
+.names__fields {
+  align-content: start;
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.names__photo {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+}
+
+.names__add {
+  align-self: center;
+  justify-self: start;
+}
+
+.names__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.names__hint {
+  background: var(--accent-soft);
+  border-radius: 10px;
+  color: var(--accent);
+  font-size: 13px;
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.names__hint[hidden] {
+  display: none;
+}
+
+.names__pick {
+  flex: none;
+  max-width: 55%;
+}
+
+.names__pick .segmented__btn {
+  max-width: 130px;
+  overflow: hidden;
+  padding: 6px 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.names__pick .segmented__btn.is-active {
+  background: var(--who);
+  color: var(--on-who, #0b0f16);
+}
+
+.names .gap-release__info small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.names .chip-mini {
+  margin-left: 8px;
+}
+
+.names__release {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  padding: 6px 12px;
+}
+
+@media (max-width: 640px) {
+  .names__head,.names__release {
+    flex-wrap: wrap;
+  }
+
+  .names .gap-footer {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .names .gap-footer__status {
+    flex: 1 1 100%;
+  }
+
+  .names__head .gap-release__info,.names__release .gap-release__info {
+    flex: 1 1 60%;
+  }
+
+  .names__pick {
+    max-width: 100%;
+    order: 3;
+    overflow-x: auto;
+  }
+}
+
+.notif-item {
+  align-items: center;
+  display: flex;
+}
+
+.notif-item .notif-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.notif-item__split {
+  flex: none;
+}
+
+.notif-row__text .notif-row__ask {
+  color: var(--accent);
+}
+
 .tracklist {
   --cols: 40px minmax(0,4fr) minmax(0,3fr) 64px 84px;
   display: grid;

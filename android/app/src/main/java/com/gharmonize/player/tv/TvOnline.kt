@@ -146,7 +146,7 @@ fun TvOnlineArtist(nav: TvNav, id: String?, name: String) {
             TvButton(stringResource(R.string.play), FluentIcons.PlayArrow, primary = true, modifier = Modifier.focusRequester(playFocus)) { nav.playOnline(top, 0) }
             artist?.libraryArtistId?.let { lid -> TvButton(stringResource(R.string.open_in_library), FluentIcons.LibraryMusic) { nav.go(TvRoute.Artist(lid)) } }
           }
-          TvArtistBio(artist?.title ?: name, artist?.id?.takeIf { artist.provider == "deezer" })
+          TvArtistBio(artist?.title ?: name, artist?.id?.takeIf { artist.provider == "deezer" && it.isNotBlank() }, artistId = artist?.namesakeId)
         }
       }
     }

@@ -623,7 +623,7 @@ fun QueueSheet(state: AppState, initialTab: Int = 0, onDismiss: () -> Unit) {
         }
         Box(Modifier.weight(1f)) { QueueView(state) }
       } else {
-        Box(Modifier.weight(1f)) { PlaylistsTab(state) }
+        Box(Modifier.weight(1f)) { PlaylistsTab(state, inSheet = true) }
       }
     }
   }
@@ -650,7 +650,7 @@ private fun QueueView(state: AppState) {
   val colors = MaterialTheme.colorScheme
   if (queue.isEmpty()) { EmptyText(stringResource(R.string.queue_empty)); return }
   val list = rememberLazyListState(initialFirstVisibleItemIndex = current.coerceIn(0, queue.lastIndex))
-  LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
+  LazyColumn(state = list, modifier = Modifier.listInSheet(list).fillMaxSize()) {
     itemsIndexed(queue, key = { i, m -> "q-$i-${m.mediaId}" }) { i, m ->
       var menu by remember { mutableStateOf(false) }
       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (i == current) colors.primary.copy(alpha = 0.12f) else Color.Transparent).clickable { state.player.jumpTo(i) }.padding(vertical = 6.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -15,6 +15,7 @@ import { writeFileDurable, usableCacheFile } from './cacheFile.js'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { normalizeKey } from './scanner.js'
+import { baseNameKey } from './namesakes.js'
 
 // Only real picture data (JPEG, PNG, WebP) is written to the cache.
 function isImageData(bytes) {
@@ -49,7 +50,7 @@ export function isUsablePhotoUrl(url) {
 export function createArtistPhotos({ cacheDir, db, logger = console, fetchImpl = fetch, now = () => Date.now(), gapMs = GAP_MS }) {
   const dir = path.join(cacheDir, 'artwork', 'artist')
   fs.mkdirSync(dir, { recursive: true })
-  const nameKeyStmt = db.prepare('SELECT name, name_key FROM artists WHERE id = ?')
+  const nameKeyStmt = db.prepare('SELECT name, name_key, no_photo FROM artists WHERE id = ?')
   // name hash → { file, key } | { missAt } ; filled from one directory read.
   let states = null
   const errors = new Map()
@@ -83,19 +84,25 @@ export function createArtistPhotos({ cacheDir, db, logger = console, fetchImpl =
     try { return nameKeyStmt.get(Number(artistId)) || null } catch { return null }
   }
 
+  // null for an artist whose name-sake the store's photo shows.
+  function photoKey(artistId) {
+    const row = artistRow(artistId)
+    return row && !row.no_photo ? row.name_key : null
+  }
+
   function stateOf(nameKey) {
     return nameKey ? load().get(sha1(nameKey)) || null : null
   }
 
   /** The stored photo of a library artist: { file, key, contentType, stable } or null. */
   function photo(artistId) {
-    const st = stateOf(artistRow(artistId)?.name_key)
+    const st = stateOf(photoKey(artistId))
     return st?.file ? { file: st.file, key: st.key, contentType: 'image/jpeg', stable: true } : null
   }
 
   /** Short token for artwork URLs: changes when a photo arrives. */
   function token(artistId) {
-    const st = stateOf(artistRow(artistId)?.name_key)
+    const st = stateOf(photoKey(artistId))
     return st?.file ? st.key : ''
   }
 
@@ -112,7 +119,7 @@ export function createArtistPhotos({ cacheDir, db, logger = console, fetchImpl =
   function want(artistId) {
     if (!resolver) return
     const row = artistRow(artistId)
-    if (!row?.name_key) return
+    if (!row?.name_key || row.no_photo) return
     const hash = sha1(row.name_key)
     const st = load().get(hash)
     if (st?.file || (st && now() - st.missAt < MISS_TTL_MS)) return
@@ -124,7 +131,7 @@ export function createArtistPhotos({ cacheDir, db, logger = console, fetchImpl =
   // (same normalized name only, so a namesake never lends its face).
   function remember(artistId, onlineName, url) {
     const row = artistRow(artistId)
-    if (!row?.name_key || normalizeKey(onlineName) !== row.name_key) return
+    if (!row?.name_key || row.no_photo || normalizeKey(onlineName) !== baseNameKey(row.name_key)) return
     const hash = sha1(row.name_key)
     if (load().get(hash)?.file) return
     if (!isUsablePhotoUrl(url)) return
@@ -154,7 +161,7 @@ export function createArtistPhotos({ cacheDir, db, logger = console, fetchImpl =
   async function run(job) {
     let url = job.url
     if (!url) {
-      url = await resolver(job.name)
+      url = await resolver(job.name, job.artistId)
       if (url === undefined) return // provider off: decide later
     }
     if (!url || !isUsablePhotoUrl(url)) return writeMiss(job.hash)
@@ -195,7 +202,7 @@ export function createArtistPhotos({ cacheDir, db, logger = console, fetchImpl =
     token,
     want,
     remember,
-    /** fn(name) → Promise<url | null (no photo) | undefined (cannot tell now)>. */
+    /** fn(name, artistId) → Promise<url | null (no photo) | undefined (cannot tell now)>. */
     setResolver(fn) { resolver = typeof fn === 'function' ? fn : null },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn) },
     idle: () => !running && !queue.length,

@@ -1,7 +1,9 @@
 import { normalizeKey } from './scanner.js'
 import { transaction } from './db.js'
 import { NOT_LINKED_ARTIST_SQL } from './artistCredits.js'
+import { namesakesOf } from './namesakes.js'
 import { visibleSql, uidLiteral } from './access.js'
+import { genreKindKey } from './mixes.js'
 import { uniqueSongs, songKey, artistCreditKeys, primaryArtistKey } from './songKey.js'
 
 export class CatalogError extends Error {
@@ -115,6 +117,8 @@ function serializeArtist(row) {
   return {
     id: row.id,
     name: row.name,
+    // Tells artists who share a name apart ("Karadeniz").
+    ...(row.note ? { note: row.note } : {}),
     trackCount: row.track_count,
     albumCount: row.album_count,
     favorite: Boolean(row.favorite),
@@ -163,6 +167,7 @@ function likePattern(input) {
 }
 
 export function createCatalog(db, { now = () => Date.now() } = {}) {
+  const namesakes = namesakesOf(db)
   const q = (sql) => db.prepare(sql)
 
   // Raw row of a track the user may access (null otherwise).
@@ -236,7 +241,7 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
       UNION
       SELECT tc.artist_id AS aid, vis.id AS tid, vis.album_id FROM vis JOIN track_artists tc ON tc.track_id = vis.id
     )
-    SELECT ar.id, ar.name, COUNT(DISTINCT ta.tid) AS track_count, COUNT(DISTINCT ta.album_id) AS album_count,
+    SELECT ar.id, ar.name, ar.note, COUNT(DISTINCT ta.tid) AS track_count, COUNT(DISTINCT ta.album_id) AS album_count,
       ${favoriteExpr('artist', 'ar.id')} AS favorite
     FROM artists ar JOIN ta ON ta.aid = ar.id`
 
@@ -270,8 +275,12 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
       ORDER BY play_count DESC, t.added_at DESC LIMIT 10`).all(params)
     const singles = q(`SELECT ${TRACK_COLUMNS}, ${favoriteExpr('track', 't.id')} AS favorite FROM tracks t
       WHERE (t.artist_id = $id OR t.id IN (SELECT track_id FROM track_artists WHERE artist_id = $id)) AND t.album_id IS NULL AND ${VISIBLE} ORDER BY t.year DESC NULLS LAST, t.added_at DESC LIMIT 200`).all(params)
+    // Others with the same name, for a link between their pages.
+    const nameKey = q('SELECT name_key FROM artists WHERE id = ?').get(Number(id)).name_key
+    const others = namesakes.isSplit(nameKey) ? namesakes.members(nameKey).filter((m) => m.id !== artist.id) : []
     return {
       ...serializeArtist(artist),
+      ...(others.length ? { namesakes: others.map((m) => ({ id: m.id, name: m.name, note: m.note })) } : {}),
       albums: albums.map(serializeAlbum),
       appearsOn: appearsOn.map(serializeAlbum),
       topTracks: topTracks.map(serializeTrack),
@@ -402,19 +411,48 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
   // Follows an artist by name (from an online page). An artist without songs
   // here gets a row of its own that stays while someone follows it; when its
   // songs arrive later the scanner reuses the row, so the follow carries on.
-  function followArtistByName(userId, name, value = true) {
-    const clean = String(name || '').trim().slice(0, 300)
+  // `artistId`: the row, when the page knows it (artists who share a name).
+  function followArtistByName(userId, name, value = true, { deezerId = null, artistId = null } = {}) {
+    const known = artistId ? namesakes.row(artistId) : null
+    const clean = String(known?.name || name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300)
     const key = normalizeKey(clean)
     if (!key) throw new CatalogError('INVALID_NAME', 'Artist name is required.')
-    let row = q('SELECT id FROM artists WHERE name_key = ?').get(key)
-    if (!row && !value) return { type: 'artist', id: null, favorite: false }
-    if (!row) row = { id: Number(q('INSERT INTO artists (name, name_key, created_at) VALUES (?, ?, ?)').run(clean, key, now()).lastInsertRowid) }
-    const result = setFavorite(userId, 'artist', row.id, value)
+    const profile = /^\d{1,20}$/.test(String(deezerId || '')) ? String(deezerId) : null
+    let id = known?.id || artistOfProfile(key, profile)
+    if (!id && !value) return { type: 'artist', id: null, favorite: false }
+    transaction(db, () => {
+      const first = namesakes.base(key)
+      if (!id && first) {
+        // Another store profile with the name of an artist already here: an
+        // artist of their own. From now on the profiles tell them apart.
+        id = namesakes.create(clean, { deezerId: profile, now: now() })
+        namesakes.addRule(key, 'profile', `deezer:${first.deezer_id}`, first.id)
+        namesakes.addRule(key, 'profile', `deezer:${profile}`, id)
+      }
+      if (!id) id = Number(q('INSERT INTO artists (name, name_key, created_at) VALUES (?, ?, ?)').run(clean, key, now()).lastInsertRowid)
+      // Remember which profile was followed: its releases are the ones to watch.
+      if (value && profile) q('UPDATE artists SET deezer_id = ? WHERE id = ? AND deezer_id IS NULL').run(profile, id)
+    })
+    const result = setFavorite(userId, 'artist', id, value)
     if (!value) {
       // Nobody follows it and it has no songs: drop the placeholder row.
-      q(`DELETE FROM artists WHERE id = ? AND ${NOT_LINKED_ARTIST_SQL()}`).run(row.id)
+      namesakes.dropIdle(id)
+      q(`DELETE FROM artists WHERE id = ? AND ${NOT_LINKED_ARTIST_SQL()}`).run(id)
     }
     return result
+  }
+
+  // The artist row an online artist (name + Deezer profile) stands for, or
+  // null: nobody here has the name, or the one who has it was followed from
+  // another profile and is known only through that one.
+  function artistOfProfile(nameKey, deezerId = null) {
+    const own = deezerId && namesakes.rulesOf(nameKey)?.profile.get(`deezer:${deezerId}`)
+    if (own) return own
+    const row = namesakes.base(nameKey)
+    if (!row) return null
+    const other = deezerId && row.deezer_id && row.deezer_id !== String(deezerId)
+    if (other && !q('SELECT 1 FROM track_artists WHERE artist_id = ? LIMIT 1').get(row.id) && !namesakes.isSplit(nameKey)) return null
+    return row.id
   }
 
   function recordPlay(userId, { trackId, playedMs = 0, completed = false, context = '', deviceId = '' } = {}) {
@@ -536,6 +574,30 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
       .map((row) => row.id)
   }
 
+  // Every spelling in the library of the seeds' genres. When the seeds have no
+  // usable genre, the most common one of the first fallback that has any (the
+  // artist's other songs, then related artists).
+  function genresLike({ seeds = [], genre = '', fallbacks = [] }) {
+    const all = q("SELECT DISTINCT genre FROM tracks WHERE genre IS NOT NULL AND TRIM(genre) != ''").all().map((r) => r.genre)
+    const ofSeeds = seeds.length
+      ? q('SELECT DISTINCT genre FROM tracks WHERE genre IS NOT NULL AND id IN (SELECT value FROM json_each($ids))').all({ $ids: JSON.stringify(seeds) }).map((r) => r.genre)
+      : []
+    const kinds = new Set([...ofSeeds, genre].map(genreKindKey).filter(Boolean))
+    for (const { artists = [], tracks = [] } of fallbacks) {
+      if (kinds.size) break
+      const counts = new Map()
+      for (const row of q(`SELECT genre, COUNT(*) AS n FROM tracks WHERE genre IS NOT NULL
+        AND (artist_id IN (SELECT value FROM json_each($artists)) OR id IN (SELECT value FROM json_each($tracks))) GROUP BY genre`)
+        .all({ $artists: JSON.stringify(artists), $tracks: JSON.stringify(tracks) })) {
+        const kind = genreKindKey(row.genre)
+        if (kind) counts.set(kind, (counts.get(kind) || 0) + row.n)
+      }
+      const [top] = [...counts].sort((a, b) => b[1] - a[1])
+      if (top) kinds.add(top[0])
+    }
+    return all.filter((name) => kinds.has(genreKindKey(name)))
+  }
+
   // Library songs that fit a set of seed songs: the same artists, also inside
   // collaborations (strongest), related artists / songs an artist radio plays,
   // the same folders (downloaded albums / playlists group similar music) and
@@ -544,13 +606,14 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
   // (counted by name, so "Artist" and "ARTIST" saved as two artists share one
   // limit) keeps the list varied, and at most `seedArtistMax` songs come from
   // the seed artists themselves. Within a score, less played songs come
-  // first, or with `preferHistory` songs the user already listened to.
-  // `fill` tops the list up from the rest of the library (listened songs
-  // first) so a continuation never ends empty. `spread` mixes the seed
-  // artists' songs in between the others instead of playing them first.
+  // first. `radio` draws at random from everything that fits instead: a better
+  // match, a song never heard and one not heard this week have better chances.
+  // `fill` tops the list up from the rest of the library so a continuation
+  // never ends empty. `spread` mixes the seed artists' songs in between the
+  // others instead of playing them first.
   function similarTracks(userId, {
     seedIds = [], excludeIds = [], limit = 20, perArtist = 3, artist = '', genre = '',
-    relatedArtists = [], boostIds = [], preferHistory = false, fill = false,
+    relatedArtists = [], boostIds = [], radio = false, fill = false,
     seedArtistMax = Infinity, spread = false
   } = {}) {
     const seeds = [...new Set((seedIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200)
@@ -565,7 +628,8 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
     const boost = [...new Set((boostIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200)
     const params = {
       $uid: Number(userId) || 0, $seeds: JSON.stringify(seeds), $exclude: JSON.stringify(exclude),
-      $limit: clampLimit(limit, 20) * 6, $genre: genre, $history: Number(preferHistory),
+      $limit: clampLimit(limit, 20) * 6, $radio: Number(radio), $week: Date.now() - 7 * 86_400_000,
+      $genres: JSON.stringify(genresLike({ seeds, genre, fallbacks: radio ? [{ artists: artistIds }, { artists: relatedIds, tracks: boost }] : [] })),
       $artists: JSON.stringify(artistIds), $related: JSON.stringify(relatedIds), $boost: JSON.stringify(boost),
       $fill: Number(fill),
       // A prolific artist must not use up every candidate row: the per-artist
@@ -573,18 +637,23 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
       $artistRows: Math.max(1, Math.min(Number(perArtist) || 3, 50)) * 4
     }
     const dir = (alias) => `(${alias}.library_id || ':' || rtrim(${alias}.rel_path, replace(${alias}.rel_path, '/', '')))`
-    const order = `score DESC, ($history AND plays > 0) DESC, CASE WHEN $history THEN 0 ELSE plays END, RANDOM()`
+    const order = 'pick DESC, CASE WHEN $radio THEN 0 ELSE plays END, RANDOM()'
     const rows = q(`WITH seeds AS (SELECT s.* FROM tracks s WHERE s.id IN (SELECT value FROM json_each($seeds)) AND ${visibleSql('s', '$uid')}),
       scored AS (SELECT ${TRACK_COLUMNS}, ${favoriteExpr('track', 't.id')} AS favorite, COALESCE(ps.play_count, 0) AS plays,
+        COALESCE(ps.last_played_at, 0) AS heard_at,
         (CASE WHEN t.artist_id IN (SELECT value FROM json_each($artists)) THEN 4
               WHEN t.artist_id IN (SELECT value FROM json_each($related)) OR t.id IN (SELECT value FROM json_each($boost)) THEN 2
               ELSE 0 END
-        + CASE WHEN NOT $history AND instr(t.rel_path, '/') > 0 AND ${dir('t')} IN (SELECT ${dir('seeds')} FROM seeds WHERE instr(seeds.rel_path, '/') > 0) THEN 2 ELSE 0 END
-        + CASE WHEN t.genre IS NOT NULL AND TRIM(t.genre) != '' AND LOWER(t.genre) NOT IN ('music', 'other', 'unknown')
-            AND (t.genre COLLATE NOCASE IN (SELECT genre FROM seeds) OR ($genre != '' AND t.genre = $genre COLLATE NOCASE)) THEN 1 ELSE 0 END) AS score
+        + CASE WHEN NOT $radio AND instr(t.rel_path, '/') > 0 AND ${dir('t')} IN (SELECT ${dir('seeds')} FROM seeds WHERE instr(seeds.rel_path, '/') > 0) THEN 2 ELSE 0 END
+        + CASE WHEN t.genre IN (SELECT value FROM json_each($genres)) THEN (CASE WHEN $radio THEN 2 ELSE 1 END) ELSE 0 END) AS score
       FROM tracks t LEFT JOIN play_stats ps ON ps.track_id = t.id AND ps.user_id = $uid
       WHERE ${VISIBLE} AND t.id NOT IN (SELECT value FROM json_each($exclude)) AND (score > 0 OR $fill)),
-      ranked AS (SELECT scored.*, ROW_NUMBER() OVER (PARTITION BY COALESCE(CAST(artist_id AS TEXT), LOWER(artist_name)) ORDER BY ${order}) AS artist_rank FROM scored)
+      -- Materialized: a song keeps its one random number through all steps.
+      drawn AS MATERIALIZED (SELECT scored.*, CASE WHEN NOT $radio THEN score ELSE
+          (CASE WHEN score > 0 THEN 10 ELSE 0 END) + score * 0.3 + ABS(RANDOM() % 1000000) / 500000.0
+          - (CASE WHEN plays > 0 THEN 0.8 ELSE 0 END) - (CASE WHEN heard_at > $week THEN 1.2 ELSE 0 END) END AS pick
+        FROM scored),
+      ranked AS (SELECT drawn.*, ROW_NUMBER() OVER (PARTITION BY COALESCE(CAST(artist_id AS TEXT), LOWER(artist_name)) ORDER BY ${order}) AS artist_rank FROM drawn)
       SELECT * FROM ranked WHERE artist_rank <= $artistRows ORDER BY ${order} LIMIT $limit`).all(params)
     const seedSongs = new Set(q(`SELECT t.title, t.artist_name FROM tracks t WHERE t.id IN (SELECT value FROM json_each($exclude)) AND ${VISIBLE}`)
       .all({ $exclude: params.$exclude, $uid: params.$uid }).map((r) => songKey(r.title, r.artist_name)).filter(Boolean))
@@ -798,6 +867,7 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
     getArtist,
     artistSummary,
     followArtistByName,
+    artistOfProfile,
     artistTracks,
     search,
     savedItems,

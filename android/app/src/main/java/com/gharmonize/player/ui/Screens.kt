@@ -439,11 +439,12 @@ fun LibraryScreen(state: AppState) {
 }
 
 @Composable
-fun PlaylistsTab(state: AppState) {
+fun PlaylistsTab(state: AppState, inSheet: Boolean = false) {
   val data = rememberLoad("playlists") { state.api.playlists() }
   var create by remember { mutableStateOf(false) }
   if (create) SavePlaylistDialog(state, emptyList(), onDismiss = { create = false }, onSaved = { data.reload(); state.navigate(Route.Playlist(it)) })
-  LazyColumn(Modifier.fillMaxSize()) {
+  val list = androidx.compose.foundation.lazy.rememberLazyListState()
+  LazyColumn((if (inSheet) Modifier.listInSheet(list) else Modifier).fillMaxSize(), state = list) {
     item {
       androidx.compose.material3.TextButton(onClick = { create = true }, modifier = Modifier.padding(horizontal = 12.dp)) { Text(stringResource(R.string.create_playlist)) }
       ListRow(icon = { Icon(FluentIcons.Favorite, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp)) },

@@ -281,22 +281,32 @@ export class Engine {
       this.emitQueue()
       return
     }
-    if (this.repeat === 'all') {
-      this.index = 0
-      this.load(this.current, { autoplay: true })
-      this.emitQueue()
-      return
-    }
-    if (auto && app.prefs.autoplay && !this.context?.downloadsOnly) {
+    // The end of the queue. The continuation may still be on its way, or was
+    // cleared: also a press on "next" waits for it.
+    if (this.continues()) {
       const seed = this.current
+      if (!auto) { this.loading = true; this.emitState() }
       this.autoplayMore().then((added) => {
         if (this.current !== seed) return
-        if (added || this.index < this.queue.length - 1) this.next({ auto })
-        else this.stopAtEnd()
+        if (!auto) this.loading = false
+        if (added || this.index < this.queue.length - 1) return this.next({ auto })
+        if (this.repeat === 'all') return this.jumpTo(0)
+        if (auto) return this.stopAtEnd()
+        this.emitState()
+        toast(t('player.queue.noMore'))
       })
       return
     }
+    if (this.repeat === 'all') return this.jumpTo(0)
     if (auto) this.stopAtEnd()
+  }
+
+  // Whether similar songs follow the queue. "Repeat all" repeats a list the
+  // user chose; one song picked alone (a search result) is not a list, and
+  // continues ("repeat one" is there to hear it again).
+  continues() {
+    if (!app.prefs.autoplay || this.context?.downloadsOnly) return false
+    return this.repeat !== 'all' || this.queue.filter((item) => !item.auto).length <= 1
   }
 
   prev() {
@@ -352,6 +362,7 @@ export class Engine {
   cycleRepeat() {
     this.repeat = this.repeat === 'off' ? 'all' : this.repeat === 'all' ? 'one' : 'off'
     this.emitMode()
+    this.prefetchAutoplay()
     this.save()
   }
 
@@ -657,25 +668,24 @@ export class Engine {
   // added right away, so the queue shows what comes next (and the user can
   // change it) instead of being empty until the end.
   prefetchAutoplay() {
-    if (!app.prefs.autoplay || this.repeat !== 'off') return
-    if (this.index < this.queue.length - 1 || !this.current || this.context?.downloadsOnly) return
+    if (!this.continues() || this.repeat === 'one') return
+    if (this.index < this.queue.length - 1 || !this.current) return
     this.autoplayMore().then((added) => { if (added) this.emitQueue() })
   }
 
   // Continue from the current recording's artist and genre.
   autoplayMore() {
     const seed = this.current
-    const queue = this.queue
-    if (!seed || this.context?.downloadsOnly) return Promise.resolve(false)
-    if (this.autoplayRequest?.seed === seed && this.autoplayRequest.queue === queue) return this.autoplayRequest.promise
-    const request = { seed, queue, promise: this.fetchAutoplay(seed, queue) }
+    if (!seed || !this.continues()) return Promise.resolve(false)
+    if (this.autoplayRequest?.seed === seed) return this.autoplayRequest.promise
+    const request = { seed, promise: this.fetchAutoplay(seed) }
     this.autoplayRequest = request
     request.promise.finally(() => { if (this.autoplayRequest === request) this.autoplayRequest = null })
     return request.promise
   }
 
-  async fetchAutoplay(seed, queue) {
-    const known = new Set(queue.slice(-300).filter((i) => i.type === 'library').map((i) => i.id))
+  async fetchAutoplay(seed) {
+    const known = new Set(this.queue.slice(-300).filter((i) => i.type === 'library').map((i) => i.id))
     try {
       const res = await get('/autoplay', {
         seed: seed.type === 'library' ? seed.id : '',
@@ -684,8 +694,7 @@ export class Engine {
         exclude: [...known].slice(-200).join(','),
         limit: 15
       })
-      if (this.queue !== queue || this.current !== seed || this.index !== queue.length - 1
-        || this.repeat !== 'off' || !app.prefs.autoplay) return false
+      if (this.current !== seed || this.index !== this.queue.length - 1 || !this.continues()) return false
       const fresh = (res.items || []).filter((track) => !known.has(track.id)
         && (track.artist !== seed.artist || track.title !== seed.title))
       if (!fresh.length) return false
