@@ -6,13 +6,19 @@ name: Dependabot Policy
 # - Keep direct production dependencies, Electron/electron-builder, GitHub Actions,
 #   and every major update for manual review.
 
+# GitHub blocks pull_request_target on public repositories by default. The plain
+# pull_request event is enough here: Dependabot branches live in this repository,
+# so the permissions below apply, while fork pull requests stay read-only.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: write
   pull-requests: write
+  # Needed by "gh pr checks" to read the CI and CodeQL results.
+  actions: read
+  checks: read
 
 jobs:
   policy:
@@ -53,7 +59,9 @@ jobs:
               ;;
           esac
 
-          if [[ "$PACKAGE_ECOSYSTEM" == "npm" && "$is_patch_or_minor" == "true" ]]; then
+          # fetch-metadata reports the ecosystem as spelled in the branch name:
+          # npm_and_yarn, github_actions.
+          if [[ "$PACKAGE_ECOSYSTEM" == "npm_and_yarn" && "$is_patch_or_minor" == "true" ]]; then
             if [[ "$DEPENDENCY_TYPE" == "indirect" ]]; then
               safe=true
               reason="indirect npm patch/minor update"
@@ -91,7 +99,7 @@ jobs:
             reason="major update requires manual review"
           fi
 
-          if [[ "$PACKAGE_ECOSYSTEM" == "github-actions" ]]; then
+          if [[ "$PACKAGE_ECOSYSTEM" == "github_actions" ]]; then
             safe=false
             reason="GitHub Actions updates require manual review"
           fi
@@ -119,9 +127,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          # pull_request_target has write permission, but it never checks out or
-          # executes code from the Dependabot branch. We only observe the normal
-          # pull_request checks produced by CI and CodeQL.
+          # This job has write permission, so it never checks out or executes code
+          # from the Dependabot branch. We only observe the checks produced by CI
+          # and CodeQL.
           for attempt in $(seq 1 40); do
             checks="$(gh pr checks "$PR_URL" --json name,workflow,bucket 2>/dev/null || true)"
             if [[ -z "$checks" ]]; then
