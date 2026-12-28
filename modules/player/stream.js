@@ -5,6 +5,7 @@ import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import * as binaries from '../binaries.js'
 import { spawnSafe } from '../safeProcess.js'
+import { aacCoderArgs } from '../aacEncoder.js'
 import { terminateProcess } from '../processTermination.js'
 
 const CONTENT_TYPES = {
@@ -35,7 +36,7 @@ const CONTENT_TYPES = {
 export const TRANSCODE_FORMATS = {
   mp3: { contentType: 'audio/mpeg', ext: '.mp3', bitrates: [128, 192, 256, 320], defaultBitrate: 320, sourceExts: ['.mp3'], args: (kbps) => ['-c:a', 'libmp3lame', '-b:a', `${kbps}k`, '-f', 'mp3'] },
   opus: { contentType: 'audio/ogg', ext: '.opus', bitrates: [64, 96, 128, 160, 192, 256], defaultBitrate: 128, sourceExts: ['.opus'], args: (kbps) => ['-c:a', 'libopus', '-b:a', `${kbps}k`, '-vbr', 'on', '-f', 'ogg'] },
-  aac: { contentType: 'audio/aac', ext: '.aac', bitrates: [128, 192, 256], defaultBitrate: 256, sourceExts: ['.aac', '.m4a'], args: (kbps) => ['-c:a', 'aac', '-b:a', `${kbps}k`, '-f', 'adts'] }
+  aac: { contentType: 'audio/aac', ext: '.aac', bitrates: [128, 192, 256], defaultBitrate: 256, sourceExts: ['.aac', '.m4a'], args: (kbps) => ['-c:a', 'aac', ...aacCoderArgs('aac'), '-b:a', `${kbps}k`, '-f', 'adts'] }
 }
 
 // Named presets used by clients (e.g. Wi-Fi vs. mobile data).

@@ -13,6 +13,7 @@ import { rewriteId3v11Tag, writeRichId3v2Tag } from "./id3.js";
 import { mp3DurationHeaderArgs } from "./mp3Muxer.js";
 import { shouldDetectBlackBars, cropAnalysisGeometry, detectBlackBars } from "./autoCrop.js";
 import { videoTimelineFilters } from "./videoTimeline.js";
+import { aacCoderArgs } from "./aacEncoder.js";
 import { resolveTimingTrack } from "./jobTiming.js";
 import { toDownloadPath, resolveDownloadPathToAbs } from "./outputPaths.js";
 import { ensureOwnership } from "./fsOwnership.js";
@@ -2753,7 +2754,7 @@ function computeWidthForScaling({ scaleMode, targetWidth, srcW }) {
         // Each output audio stream in its own codec, channels and rate.
         let strict = false;
         keptAudio.streams.forEach((plan, i) => {
-            args.push(`-c:a:${i}`, plan.encoder);
+            args.push(`-c:a:${i}`, plan.encoder, ...aacCoderArgs(plan.encoder, `a:${i}`));
             if (plan.encoder === 'copy') return;
             if (plan.experimental) strict = true;
             if (plan.bitrate) args.push(`-b:a:${i}`, plan.bitrate);
@@ -2763,7 +2764,7 @@ function computeWidthForScaling({ scaleMode, targetWidth, srcW }) {
     } else {
         const aCodecRaw = String(audioCodec || '').toLowerCase();
         const aCodec = (aCodecRaw === 'dts') ? 'dca' : audioCodec;
-        args.push("-c:a", aCodec);
+        args.push("-c:a", aCodec, ...aacCoderArgs(aCodec));
         if (String(aCodec).toLowerCase() === 'dca') {
           args.push("-strict", "-2");
         }
@@ -2823,6 +2824,7 @@ function computeWidthForScaling({ scaleMode, targetWidth, srcW }) {
           args.push(
             "-acodec",
             "aac",
+            ...aacCoderArgs("aac"),
             "-b:a",
             m4rBitrate,
             "-ar",
@@ -2892,6 +2894,7 @@ function computeWidthForScaling({ scaleMode, targetWidth, srcW }) {
           args.push(
             "-acodec",
             format,
+            ...aacCoderArgs(format),
             "-b:a",
             bitrate,
             "-ar",
