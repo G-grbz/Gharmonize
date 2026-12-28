@@ -6189,10 +6189,11 @@ class YTLiveMusicApp {
       .slice(0, 24)
       .reduce((sum, item) => sum + (Number.isFinite(Number(item?.duration)) ? Number(item.duration) : 0), 0);
     if (!seconds) return this.tt('ytlive.content.mixed', 'karma');
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.round((seconds % 3600) / 60);
+    const totalMinutes = Math.max(1, Math.round(seconds / 60));
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
     if (hours) return `${hours}s ${String(minutes).padStart(2, '0')}dk`;
-    return `${Math.max(1, minutes)}dk`;
+    return `${minutes}dk`;
   }
 
   getSelectedFormat() {

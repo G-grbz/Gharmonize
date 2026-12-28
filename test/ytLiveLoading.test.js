@@ -247,3 +247,14 @@ test('short discovery page is not frozen in the client cache', async () => {
   assert.equal((await app.fetchDiscoverItems()).items.length, 18);
   assert.equal(calls, 2);
 });
+
+test('result duration carries rounded minutes into the hour', () => {
+  const { app } = fixture();
+  const format = (...durations) => app.formatResultDuration(durations.map((duration) => ({ duration })));
+  assert.equal(format(7199), '2s 00dk');
+  assert.equal(format(3000, 599), '1s 00dk');
+  assert.equal(format(7169), '1s 59dk');
+  assert.equal(format(3569), '59dk');
+  assert.equal(format(20), '1dk');
+  assert.equal(format(), 'karma');
+});
