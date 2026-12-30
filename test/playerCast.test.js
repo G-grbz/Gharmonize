@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
+import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import express from 'express'
 import { writeTrack, age, tmpDir, silentLogger } from './fixtures/playerAudio.mjs'
@@ -16,6 +17,9 @@ const DESCRIPTION = (control = '/ctl/') => `<?xml version="1.0"?><root xmlns="ur
   <friendlyName>Salon &amp; Mutfak</friendlyName><modelName>Fake 1</modelName><UDN>uuid:fake</UDN><serviceList>
   ${['AVTransport', 'RenderingControl', 'ConnectionManager'].map((s) => `<service><serviceType>urn:schemas-upnp-org:service:${s}:1</serviceType><controlURL>${control}${s}</controlURL></service>`).join('')}
   </serviceList></device></root>`
+
+const WITH_FLAC = ['mp3', 'flac', 'mp3']
+const ffmpeg = { skip: spawnSync('ffmpeg', ['-version']).status === 0 ? false : 'ffmpeg not available' }
 
 const until = async (check, what) => {
   for (let i = 0; i < 400; i += 1) { if (await check()) return; await new Promise((r) => setTimeout(r, 25)) }
@@ -64,10 +68,10 @@ async function fakeRenderer(t, { formats = 'http-get:*:audio/mpeg:*', refuse = n
   return state
 }
 
-async function start(t, devices, castOptions = {}) {
+async function start(t, devices, castOptions = {}, formats = ['mp3', 'mp3', 'mp3']) {
   const root = tmpDir('ghp-cast-')
   const library = path.join(root, 'outputs')
-  for (const [i, ext] of ['mp3', 'flac', 'mp3'].entries()) {
+  for (const [i, ext] of formats.entries()) {
     const file = path.join(library, 'Barış Manço', `${i + 1}.${ext}`)
     await writeTrack(file, { title: `Şarkı ${i + 1}`, artist: 'Barış Manço', album: 'Mançoloji', trackNumber: String(i + 1) })
     age(file)
@@ -153,9 +157,9 @@ test('off by default: no search, no session, no media', async (t) => {
   assert.equal((await call('GET', '/status')).body.cast, false)
 })
 
-test('DLNA: plays the queue, converts what the device cannot play, writes the history', async (t) => {
+test('DLNA: plays the queue, converts what the device cannot play, writes the history', ffmpeg, async (t) => {
   const renderer = await fakeRenderer(t)
-  const { call, ids, origin, db } = await start(t, [renderer.device])
+  const { call, ids, origin, db } = await start(t, [renderer.device], {}, WITH_FLAC)
   await call('PATCH', '/admin/config', { castEnabled: true })
   assert.deepEqual((await call('GET', '/cast/devices')).body.items.map((d) => [d.name, d.kind]), [['Salon & Mutfak', 'dlna']])
   assert.equal((await call('POST', '/cast/session', { deviceId: 'yok', trackIds: ids })).status, 404)
@@ -209,9 +213,9 @@ test('DLNA: plays the queue, converts what the device cannot play, writes the hi
   assert.equal((await call('PATCH', '/cast/session', { action: 'play' })).status, 409)
 })
 
-test('a refused format is sent again as MP3; another sender takes the device over', async (t) => {
+test('a refused format is sent again as MP3; another sender takes the device over', ffmpeg, async (t) => {
   const renderer = await fakeRenderer(t, { formats: 'http-get:*:audio/mpeg:*,http-get:*:audio/x-flac:*', refuse: (url) => url.endsWith('.flac') })
-  const { call, ids } = await start(t, [renderer.device])
+  const { call, ids } = await start(t, [renderer.device], {}, WITH_FLAC)
   await call('PATCH', '/admin/config', { castEnabled: true })
   await call('GET', '/cast/devices')
   const begun = await call('POST', '/cast/session', { deviceId: renderer.device.id, trackIds: ids, index: 1 })

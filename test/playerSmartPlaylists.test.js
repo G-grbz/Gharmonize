@@ -109,9 +109,11 @@ test('random order holds for a day and wrong rules are refused', async (t) => {
   const first = order()
   clock.now += DAY / 2
   assert.equal(order(), first)
+  // Real other orders, whatever the date: not the same one started elsewhere.
+  const turned = (list) => { const ids = list.split(','); const at = ids.indexOf(String(Math.min(...ids))); return [...ids.slice(at), ...ids.slice(0, at)].join() }
   const days = new Set()
-  for (let i = 0; i < 10; i += 1) { clock.now += DAY; days.add(order()) }
-  assert.ok(days.size > 3)
+  for (let i = 0; i < 60; i += 1) { clock.now += DAY; days.add(turned(order())) }
+  assert.ok(days.size > 3, `${days.size} orders`)
 
   for (const rules of [
     'x', [], { rules: 'x' }, { rules: [{ field: 'constructor', op: 'is' }] }, { rules: [{ field: 'title', op: 'contains', value: '  ' }] },

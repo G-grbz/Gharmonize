@@ -520,7 +520,7 @@ export function createSubsonicRouter(ctx, { getMode = () => getRemoteAccessMode(
       let failure = error
       if (error instanceof CatalogError) failure = new ApiError({ 404: 70, 403: 50 }[error.status] ?? 0, error.message)
       else if (!(error instanceof ApiError)) {
-        ctx.logger?.warn?.(`⚠️ [player] Subsonic ${name} failed: ${error?.message || error}`)
+        ctx.logger?.warn?.(`⚠️ [player] Subsonic ${String(name).replace(/\W/g, '').slice(0, 40)} failed: ${String(error?.message || error).replace(/[\r\n]+/g, ' ')}`)
         failure = new ApiError(0, 'The request failed.')
       }
       res.removeHeader('Content-Disposition')

@@ -32,7 +32,8 @@ const PLAYS = '(SELECT ps.play_count FROM play_stats ps WHERE ps.user_id = $owne
 const LAST = '(SELECT ps.last_played_at FROM play_stats ps WHERE ps.user_id = $owner AND ps.track_id = t.id)'
 const SORTS = {
   // The same order all day, so the page, the queue and offline copies agree.
-  random: '((t.id * 48271 + $seed) % 2147483647) * 16807 % 2147483647',
+  // Squared: a sum alone would only start the same order at another song.
+  random: '((t.id * 48271 + $seed) % 2147483647) * ((t.id * 48271 + $seed) % 2147483647) % 2147483647, t.id',
   recent: 't.added_at DESC, t.id DESC',
   oldest: 't.added_at, t.id',
   mostPlayed: `${PLAYS} DESC NULLS LAST, t.id`,
