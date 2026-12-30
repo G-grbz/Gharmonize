@@ -81,6 +81,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -101,10 +102,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.media3.common.Player
 import com.gharmonize.player.R
+import com.gharmonize.player.playback.PlaybackService
+import com.gharmonize.player.playback.SleepTimer
 import com.gharmonize.player.data.Lyrics
 import com.gharmonize.player.data.OnlineItem
 import com.gharmonize.player.data.parseOnline
@@ -299,7 +303,10 @@ fun NowPlayingScreen(state: AppState) {
   var dragValue by remember { mutableFloatStateOf(0f) }
   val white = Color.White
   val dim = white.copy(alpha = 0.72f)
-  val (musicVolume, setMusicVolume) = rememberMusicVolume()
+  val phoneVolume = rememberMusicVolume()
+  val (musicVolume, setMusicVolume) = if (player.cast != null) player.castVolume to player::setCastVolume else phoneVolume
+  var castOpen by rememberSaveable { mutableStateOf(false) }
+  if (castOpen) CastDialog(state) { castOpen = false }
   // Mute on the cover's speaker mark remembers the level to return to.
   var volumeBeforeMute by remember { mutableFloatStateOf(0.5f) }
   val toggleMute: () -> Unit = {
@@ -355,8 +362,19 @@ fun NowPlayingScreen(state: AppState) {
         RoundButton(FluentIcons.KeyboardArrowDown, stringResource(R.string.close), 44) { state.back() }
         Spacer(Modifier.width(8.dp))
         RoundButton(FluentIcons.Equalizer, stringResource(R.string.equalizer), 44, tint = if (eqEnabled) accent.onDarkTint else white) { state.navigate(Route.Equalizer) }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(stringResource(if (mode == 1) R.string.lyrics else R.string.now_playing), color = white, fontWeight = FontWeight.Bold)
+        val castable = state.me?.canCast == true || player.cast != null
+        // Said only when it takes long, not before every song.
+        var castWaits by remember { mutableStateOf(false) }
+        LaunchedEffect(player.cast, player.buffering) { castWaits = false; if (player.cast != null && player.buffering) { delay(2500); castWaits = true } }
+        Column(
+          Modifier.weight(1f).padding(horizontal = 4.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = castable, onClickLabel = stringResource(R.string.cast_title)) { castOpen = true }.padding(vertical = 4.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            // Tapped to choose the speaker or TV; it is named here while it plays.
+            if (castable) Icon(FluentIcons.Speaker, stringResource(R.string.cast_title), tint = if (player.cast != null) accent.onDarkTint else white, modifier = Modifier.padding(end = 5.dp).size(17.dp))
+            Text(if (castWaits) stringResource(R.string.cast_connecting) else player.cast?.name ?: stringResource(if (mode == 1) R.string.lyrics else R.string.now_playing), color = white, fontSize = if (castable) 14.sp else TextUnit.Unspecified, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
           if (eqEnabled) Text(
             audioLabel,
             color = accent.onDarkTint, style = MaterialTheme.typography.labelSmall,
@@ -385,7 +403,8 @@ fun NowPlayingScreen(state: AppState) {
         Text(stringResource(R.string.queue_swipe_hint), color = dim, style = MaterialTheme.typography.labelSmall)
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp))
+        // The timer stops the sound of the phone only.
+        if (player.cast == null) SleepButton(accent.onDarkTint, dim) else Box(Modifier.size(40.dp))
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
           Text(meta.title?.toString().orEmpty(), color = white, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
           Text(meta.artist?.toString().orEmpty() + if (isPreview) " · " + stringResource(R.string.preview) else "",
@@ -470,6 +489,37 @@ fun NowPlayingScreen(state: AppState) {
             tint = if (player.repeatMode != Player.REPEAT_MODE_OFF) LocalAccent.current.onDarkTint else dim)
         }
       }
+    }
+  }
+}
+
+/** Sleep timer: after some minutes, or at the end of this song. */
+@Composable
+private fun SleepButton(active: Color, idle: Color) {
+  val sleep by PlaybackService.sleep.state.collectAsState()
+  var open by remember { mutableStateOf(false) }
+  val on = sleep.choice != SleepTimer.OFF
+  Box {
+    IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
+      Icon(FluentIcons.Clock, stringResource(R.string.sleep_timer), tint = if (on) active else idle, modifier = Modifier.size(22.dp))
+    }
+    DropdownMenu(open, onDismissRequest = { open = false }) {
+      Text(
+        when {
+          sleep.until > 0 -> stringResource(R.string.sleep_left, PlaybackService.sleep.minutesLeft())
+          on -> stringResource(R.string.sleep_end_of_song_on)
+          else -> stringResource(R.string.sleep_timer)
+        },
+        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      )
+      SleepTimer.CHOICES.forEach { choice ->
+        DropdownMenuItem(
+          text = { Text(if (choice > 0) stringResource(R.string.sleep_minutes, choice) else stringResource(R.string.sleep_end_of_song)) },
+          trailingIcon = if (choice == sleep.choice) { { Icon(FluentIcons.Check, null, Modifier.size(18.dp)) } } else null,
+          onClick = { PlaybackService.setSleep(choice); open = false },
+        )
+      }
+      if (on) DropdownMenuItem(text = { Text(stringResource(R.string.sleep_off)) }, onClick = { PlaybackService.setSleep(SleepTimer.OFF); open = false })
     }
   }
 }

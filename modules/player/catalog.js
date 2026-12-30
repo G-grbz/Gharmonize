@@ -5,6 +5,7 @@ import { namesakesOf } from './namesakes.js'
 import { visibleSql, uidLiteral } from './access.js'
 import { genreKindKey } from './mixes.js'
 import { uniqueSongs, songKey, artistCreditKeys, primaryArtistKey } from './songKey.js'
+import { matchingTracks, normalizeRules } from './smartPlaylists.js'
 
 export class CatalogError extends Error {
   constructor(code, message, status = 400) {
@@ -20,6 +21,9 @@ const MAX_LIMIT = 500
 const HISTORY_CAP_PER_USER = 20000
 const PLAY_THRESHOLD_MS = 30_000
 const MAX_PLAYLIST_TRACKS = 10000
+// Lists of playlists reuse the songs of a smart one for a moment; opening it
+// always works them out again.
+const SMART_REFRESH_MS = 60_000
 
 export function clampLimit(value, fallback = 50, max = MAX_LIMIT) {
   const n = Math.floor(Number(value))
@@ -135,11 +139,18 @@ const ALBUM_SELECT = `
   JOIN artists ar ON ar.id = a.artist_id
   JOIN tracks t ON t.album_id = a.id AND ${VISIBLE}`
 
+// What the user ($uid) played of an album; NULL when nothing.
+const albumPlays = (value) => `(SELECT ${value} FROM play_stats ps JOIN tracks pt ON pt.id = ps.track_id
+  WHERE pt.album_id = a.id AND ps.user_id = $uid AND ps.play_count > 0)`
+
 const ALBUM_SORTS = {
   recent: 'added_at DESC, a.id DESC',
   alpha: 'a.title COLLATE NOCASE, a.id',
   artist: 'ar.name COLLATE NOCASE, a.year, a.title COLLATE NOCASE',
   year: 'a.year DESC NULLS LAST, a.title COLLATE NOCASE',
+  oldest: 'a.year, a.title COLLATE NOCASE',
+  frequent: `${albumPlays('SUM(ps.play_count)')} DESC, a.id`,
+  played: `${albumPlays('MAX(ps.last_played_at)')} DESC, a.id`,
   random: 'RANDOM()'
 }
 
@@ -169,6 +180,7 @@ function likePattern(input) {
 export function createCatalog(db, { now = () => Date.now() } = {}) {
   const namesakes = namesakesOf(db)
   const q = (sql) => db.prepare(sql)
+  const smartRefreshed = new Map()
 
   // Raw row of a track the user may access (null otherwise).
   function getTrackRow(id, userId) {
@@ -192,11 +204,18 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
     return list.map((id) => byId.get(id)).filter(Boolean)
   }
 
-  function listTracks({ sort = 'recent', limit, offset, genre, artistId, favorites = false, userId } = {}) {
+  // Adds "from this year to that one" to a list query.
+  function yearRange(column, where, params, { fromYear, toYear }) {
+    if (Number(fromYear) > 0) { where.push(`${column} >= $fromYear`); params.$fromYear = Number(fromYear) }
+    if (Number(toYear) > 0) { where.push(`${column} BETWEEN 1 AND $toYear`); params.$toYear = Number(toYear) }
+  }
+
+  function listTracks({ sort = 'recent', limit, offset, genre, artistId, fromYear, toYear, favorites = false, userId } = {}) {
     const where = [VISIBLE]
     const params = { $uid: Number(userId) || 0, $limit: clampLimit(limit), $offset: clampOffset(offset) }
     if (genre) { where.push('t.genre = $genre COLLATE NOCASE'); params.$genre = String(genre) }
     if (artistId) { where.push('(t.artist_id = $artist OR t.id IN (SELECT track_id FROM track_artists WHERE artist_id = $artist))'); params.$artist = Number(artistId) }
+    yearRange('t.year', where, params, { fromYear, toYear })
     if (favorites) where.push(favoriteExpr('track', 't.id'))
     const order = favorites && sort === 'recent'
       ? '(SELECT f.created_at FROM favorites f WHERE f.user_id = $uid AND f.item_type = \'track\' AND f.item_id = t.id) DESC'
@@ -206,11 +225,13 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
     return rows.map(serializeTrack)
   }
 
-  function listAlbums({ sort = 'recent', limit, offset, artistId, genre, favorites = false, userId } = {}) {
+  function listAlbums({ sort = 'recent', limit, offset, artistId, genre, fromYear, toYear, favorites = false, userId } = {}) {
     const where = []
     const params = { $uid: Number(userId) || 0, $limit: clampLimit(limit), $offset: clampOffset(offset) }
     if (artistId) { where.push('a.artist_id = $artist'); params.$artist = Number(artistId) }
     if (genre) { where.push('a.genre = $genre COLLATE NOCASE'); params.$genre = String(genre) }
+    yearRange('a.year', where, params, { fromYear, toYear })
+    if (sort === 'frequent' || sort === 'played') where.push(`${albumPlays('1')} IS NOT NULL`)
     if (favorites) where.push(favoriteExpr('album', 'a.id'))
     const rows = q(`${ALBUM_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       GROUP BY a.id ORDER BY ${ALBUM_SORTS[sort] || ALBUM_SORTS.recent} LIMIT $limit OFFSET $offset`).all(params)
@@ -455,14 +476,15 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
     return row.id
   }
 
-  function recordPlay(userId, { trackId, playedMs = 0, completed = false, context = '', deviceId = '' } = {}) {
+  // playedAt: when it ended, for listens an app sends later.
+  function recordPlay(userId, { trackId, playedMs = 0, completed = false, context = '', deviceId = '', playedAt = null } = {}) {
     const track = getTrackRow(trackId, userId)
     if (!track) throw new CatalogError('NOT_FOUND', 'Track not found.', 404)
     const played = Math.max(0, Math.min(Math.floor(Number(playedMs) || 0), 24 * 60 * 60 * 1000))
     const durationMs = (Number(track.duration) || 0) * 1000
     const counted = Boolean(completed) || played >= PLAY_THRESHOLD_MS || (durationMs > 0 && played >= durationMs * 0.5)
     const skipped = !counted
-    const ts = now()
+    const ts = playedAt > 0 ? Math.min(playedAt, now()) : now()
     transaction(db, () => {
       q('INSERT INTO play_history (user_id, track_id, played_at, played_ms, completed, context, device_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(Number(userId), track.id, ts, played, completed ? 1 : 0, String(context || '').slice(0, 120), String(deviceId || '').slice(0, 64))
@@ -470,7 +492,7 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
          ON CONFLICT(user_id, track_id) DO UPDATE SET
            play_count = play_count + excluded.play_count,
            skip_count = skip_count + excluded.skip_count,
-           last_played_at = excluded.last_played_at`)
+           last_played_at = MAX(COALESCE(last_played_at, 0), excluded.last_played_at)`)
         .run(Number(userId), track.id, counted ? 1 : 0, skipped ? 1 : 0, ts)
       q(`DELETE FROM play_history WHERE user_id = $uid AND id <= (
            SELECT id FROM play_history WHERE user_id = $uid ORDER BY id DESC LIMIT 1 OFFSET ${HISTORY_CAP_PER_USER})`)
@@ -721,7 +743,9 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
       description: row.description,
       isPublic: Boolean(row.is_public),
       owner: { id: row.user_id, displayName: row.owner_name },
-      editable: Number(row.user_id) === Number(userId),
+      // editable: songs can be added, removed and moved by hand.
+      editable: Number(row.user_id) === Number(userId) && !row.rules,
+      ...(row.rules ? { smart: true, owned: Number(row.user_id) === Number(userId) } : {}),
       trackCount: row.track_count,
       duration: row.duration,
       createdAt: row.created_at,
@@ -736,7 +760,43 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
       (SELECT SUM(t.duration) FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = p.id AND ${VISIBLE}) AS duration
     FROM playlists p JOIN users u ON u.id = p.user_id`
 
+  function parseRules(row) {
+    try { return normalizeRules(JSON.parse(row.rules)) } catch { return null }
+  }
+
+  function smartSongs(ownerId, rules) {
+    return uniqueSongs(matchingTracks(db, ownerId, rules, { now: now() })).slice(0, rules.limit)
+  }
+
+  // Brings the songs of a smart playlist up to date. They follow the likes and
+  // listening of its owner, also for others it is shared with.
+  function refreshSmart(row, { force = false } = {}) {
+    const rules = parseRules(row)
+    if (!rules || (!force && now() - (smartRefreshed.get(row.id) || 0) < SMART_REFRESH_MS)) return
+    const ids = smartSongs(row.user_id, rules).map((song) => song.id)
+    const current = q('SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position, id').all(row.id).map((e) => e.track_id)
+    if (ids.length !== current.length || ids.some((id, i) => id !== current[i])) {
+      transaction(db, () => {
+        q('DELETE FROM playlist_tracks WHERE playlist_id = ?').run(row.id)
+        const ins = q('INSERT INTO playlist_tracks (playlist_id, track_id, position, added_at) VALUES (?, ?, ?, ?)')
+        ids.forEach((id, i) => ins.run(row.id, id, i, now()))
+      })
+    }
+    smartRefreshed.set(row.id, now())
+  }
+
+  /** How many songs rules would give right now, with the first few. */
+  function previewSmart(userId, input) {
+    const songs = smartSongs(userId, cleanRules(input))
+    return { count: songs.length, duration: songs.reduce((sum, song) => sum + (song.duration || 0), 0), tracks: getTracksByIds(songs.slice(0, 5).map((song) => song.id), userId) }
+  }
+
+  function cleanRules(input) {
+    try { return normalizeRules(input) } catch (error) { throw new CatalogError('SMART_RULES_INVALID', error.message) }
+  }
+
   function listPlaylists(userId) {
+    for (const row of q('SELECT id, user_id, rules FROM playlists WHERE rules IS NOT NULL AND (user_id = ? OR is_public = 1)').all(Number(userId))) refreshSmart(row)
     return q(`${PLAYLIST_SELECT} WHERE p.user_id = $uid OR p.is_public = 1 ORDER BY p.user_id = $uid DESC, p.updated_at DESC`)
       .all({ $uid: Number(userId) }).map((row) => serializePlaylist(row, userId))
   }
@@ -748,32 +808,49 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
     return row
   }
 
+  function loadHandMadeRow(id, userId) {
+    const row = loadPlaylistRow(id, userId, { write: true })
+    if (row.rules) throw new CatalogError('SMART_PLAYLIST', 'The songs of a smart playlist follow its rules.', 409)
+    return row
+  }
+
   function getPlaylist(id, userId) {
-    const row = loadPlaylistRow(id, userId)
+    let row = loadPlaylistRow(id, userId)
+    if (row.rules) {
+      refreshSmart(row, { force: true })
+      row = loadPlaylistRow(id, userId)
+    }
     const tracks = q(`SELECT ${TRACK_COLUMNS}, ${favoriteExpr('track', 't.id')} AS favorite, pt.id AS entry_id
       FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
       WHERE pt.playlist_id = $id AND ${VISIBLE} ORDER BY pt.position, pt.id`).all({ $id: row.id, $uid: Number(userId) })
-    return { ...serializePlaylist(row, userId), tracks: tracks.map((t) => ({ ...serializeTrack(t), entryId: t.entry_id })) }
+    return { ...serializePlaylist(row, userId), ...(row.rules && Number(row.user_id) === Number(userId) ? { rules: parseRules(row) } : {}), tracks: tracks.map((t) => ({ ...serializeTrack(t), entryId: t.entry_id })) }
   }
 
-  function createPlaylist(userId, { name, description = '', isPublic = false, trackIds = [] } = {}) {
+  function createPlaylist(userId, { name, description = '', isPublic = false, trackIds = [], rules = null } = {}) {
     const finalName = String(name || '').trim().slice(0, 120)
     if (!finalName) throw new CatalogError('PLAYLIST_NAME_REQUIRED', 'Playlist name is required.')
+    const smart = rules ? JSON.stringify(cleanRules(rules)) : null
     const ts = now()
-    const id = Number(q('INSERT INTO playlists (user_id, name, description, is_public, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(Number(userId), finalName, String(description || '').slice(0, 1000), isPublic ? 1 : 0, ts, ts).lastInsertRowid)
-    if (trackIds?.length) addPlaylistTracks(id, userId, trackIds)
+    const id = Number(q('INSERT INTO playlists (user_id, name, description, is_public, created_at, updated_at, rules) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(Number(userId), finalName, String(description || '').slice(0, 1000), isPublic ? 1 : 0, ts, ts, smart).lastInsertRowid)
+    if (trackIds?.length && !smart) addPlaylistTracks(id, userId, trackIds)
     return getPlaylist(id, userId)
   }
 
-  function updatePlaylist(id, userId, { name, description, isPublic } = {}) {
+  // rules: new rules for a smart playlist, or null to keep its present songs
+  // as a normal playlist.
+  function updatePlaylist(id, userId, { name, description, isPublic, rules } = {}) {
     const row = loadPlaylistRow(id, userId, { write: true })
     const nextName = name !== undefined ? String(name).trim().slice(0, 120) : row.name
     if (!nextName) throw new CatalogError('PLAYLIST_NAME_REQUIRED', 'Playlist name is required.')
-    q('UPDATE playlists SET name = ?, description = ?, is_public = ?, updated_at = ? WHERE id = ?').run(
+    if (rules && !row.rules) throw new CatalogError('NOT_SMART_PLAYLIST', 'Only a smart playlist has rules.', 409)
+    const smart = rules === undefined ? row.rules : rules ? JSON.stringify(cleanRules(rules)) : null
+    if (row.rules && !smart) refreshSmart(row, { force: true })
+    q('UPDATE playlists SET name = ?, description = ?, is_public = ?, rules = ?, updated_at = ? WHERE id = ?').run(
       nextName,
       description !== undefined ? String(description).slice(0, 1000) : row.description,
       isPublic !== undefined ? (isPublic ? 1 : 0) : row.is_public,
+      smart,
       now(),
       row.id
     )
@@ -786,9 +863,21 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
   }
 
   function addPlaylistTracks(id, userId, trackIds) {
-    const row = loadPlaylistRow(id, userId, { write: true })
-    const ids = (Array.isArray(trackIds) ? trackIds : [trackIds]).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 1000)
+    return editPlaylistTracks(id, userId, { add: (Array.isArray(trackIds) ? trackIds : [trackIds]).slice(0, 1000) })
+  }
+
+  // Removes entries by their place in the list (0-based), then adds songs at
+  // the end; `replace` starts from an empty list.
+  function editPlaylistTracks(id, userId, { add = [], remove = [], replace = false }) {
+    const row = loadHandMadeRow(id, userId)
+    const ids = add.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+    const places = new Set(remove)
     transaction(db, () => {
+      if (replace) q('DELETE FROM playlist_tracks WHERE playlist_id = ?').run(row.id)
+      else if (places.size) {
+        q(`SELECT pt.id FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = $id AND ${VISIBLE} ORDER BY pt.position, pt.id`)
+          .all({ $id: row.id, $uid: Number(userId) }).filter((_, i) => places.has(i)).forEach((entry) => q('DELETE FROM playlist_tracks WHERE id = ?').run(entry.id))
+      }
       const count = q('SELECT COUNT(*) AS n, COALESCE(MAX(position), -1) AS maxpos FROM playlist_tracks WHERE playlist_id = ?').get(row.id)
       if (count.n + ids.length > MAX_PLAYLIST_TRACKS) throw new CatalogError('PLAYLIST_FULL', `A playlist can hold at most ${MAX_PLAYLIST_TRACKS} tracks.`, 409)
       let pos = count.maxpos + 1
@@ -805,7 +894,7 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
   }
 
   function removePlaylistEntry(id, userId, entryId) {
-    const row = loadPlaylistRow(id, userId, { write: true })
+    const row = loadHandMadeRow(id, userId)
     q('DELETE FROM playlist_tracks WHERE id = ? AND playlist_id = ?').run(Number(entryId), row.id)
     q('UPDATE playlists SET updated_at = ? WHERE id = ?').run(now(), row.id)
     return getPlaylist(row.id, userId)
@@ -813,7 +902,7 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
 
   // Moves one entry to a new index (0-based) and renumbers positions.
   function movePlaylistEntry(id, userId, entryId, toIndex) {
-    const row = loadPlaylistRow(id, userId, { write: true })
+    const row = loadHandMadeRow(id, userId)
     transaction(db, () => {
       const entries = q('SELECT id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position, id').all(row.id).map((e) => e.id)
       const from = entries.indexOf(Number(entryId))
@@ -879,11 +968,13 @@ export function createCatalog(db, { now = () => Date.now() } = {}) {
     recentlyPlayed,
     mostPlayed,
     listPlaylists,
+    previewSmart,
     getPlaylist,
     createPlaylist,
     updatePlaylist,
     deletePlaylist,
     addPlaylistTracks,
+    editPlaylistTracks,
     removePlaylistEntry,
     movePlaylistEntry,
     home

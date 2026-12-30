@@ -289,6 +289,7 @@ function showApp() {
   root.hidden = false
   if (app.player.userId !== app.user.id) app.player.restore(app.user.id)
   else app.player.emitAll()
+  if (app.status?.cast) import('./cast.js').then((m) => m.resumeCast()).catch(() => {})
   app.downloads.start()
   lastHash = null
   route()

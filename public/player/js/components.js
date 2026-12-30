@@ -10,6 +10,21 @@ import { saveButton, saveToPlaylistDialog } from './playlistSave.js'
 
 const coarse = () => window.matchMedia?.('(pointer: coarse)').matches
 
+// ---- copying text ----------------------------------------------------------------
+
+export async function copyText(text, field) {
+  try { await navigator.clipboard.writeText(text) } catch {
+    field?.focus()
+    field?.select()
+    if (!field || !document.execCommand?.('copy')) { toast(text); return }
+  }
+  toast(t('player.pair.copied'), { type: 'success', timeout: 1500 })
+}
+
+export function copyButton(text) {
+  return iconButton('copy', t('player.pair.copyLink'), () => copyText(text), { size: 16 })
+}
+
 // ---- play helpers ---------------------------------------------------------------
 
 export function playTracks(tracks, index = 0, context = null, opts = {}) {
@@ -115,8 +130,11 @@ export async function refreshPlaylists() {
   return app.playlists
 }
 
-export async function createPlaylistFlow(trackIds = []) {
-  const name = await promptDialog({ title: t('player.playlist.create'), label: t('player.playlist.name'), placeholder: t('player.playlist.namePlaceholder'), confirmLabel: t('player.common.create') })
+export async function createPlaylistFlow(trackIds = [], { offerSmart = false } = {}) {
+  // Without songs to put in, the new playlist can also be a smart one.
+  const SMART = {}
+  const name = await promptDialog({ title: t('player.playlist.create'), label: t('player.playlist.name'), placeholder: t('player.playlist.namePlaceholder'), confirmLabel: t('player.common.create'), other: offerSmart ? { label: t('player.smart.create'), icon: 'sparkles', value: SMART } : null })
+  if (name === SMART) return (await import('./smartPlaylist.js')).smartPlaylistDialog()
   if (!name) return null
   try {
     const pl = await post('/playlists', { name, trackIds })
@@ -306,11 +324,17 @@ export function artistCard(artist) {
   })
 }
 
+// "12 songs", "Smart playlist · 12 songs" or "by Ali".
+export function playlistSubtitle(pl) {
+  if (!pl.editable && !pl.owned) return t('player.playlist.by', { name: pl.owner?.displayName || '' })
+  return [pl.smart && t('player.smart.kind'), plural(pl.trackCount, 'player.count.track', 'player.count.tracks')].filter(Boolean).join(' · ')
+}
+
 export function playlistCard(pl) {
   return card({
     art: artwork(pl.trackCount ? artworkUrl(pl.artwork, 256) : null, { alt: pl.name, placeholder: 'list', seed: pl.name }),
     title: pl.name,
-    subtitle: pl.editable ? plural(pl.trackCount, 'player.count.track', 'player.count.tracks') : t('player.playlist.by', { name: pl.owner?.displayName || '' }),
+    subtitle: playlistSubtitle(pl),
     href: `#/playlist/${pl.id}`,
     onPlay: pl.trackCount ? () => playCollection('playlist', pl.id) : null
   })

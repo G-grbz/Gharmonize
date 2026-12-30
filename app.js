@@ -382,6 +382,11 @@ app.use((req, res, next) => {
   next()
 })
 
+// Subsonic apps (off by default). They sign in with every request and never use
+// cookies, so web apps from another address may send them too.
+const playerGate = createPlayerGate()
+app.use('/rest', playerGate.rest)
+
 // Same-origin browser requests get cookie auth; reject cross-site state changes.
 app.use((req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next()
@@ -403,7 +408,6 @@ app.use((req, res, next) => {
 // Gharmonize Player (off by default). Mounted before the global API limiter and
 // the app access policy because it has its own accounts, device tokens, network
 // gate and media-aware rate limits. While disabled it only answers 404s.
-const playerGate = createPlayerGate()
 app.use('/api/player', playerGate.middleware)
 process.on('gharmonize:settings-updated', ({ updates } = {}) => {
   if (!updates) return

@@ -90,6 +90,78 @@ If the duration is unknown, the threshold is 30 seconds. Skipping quickly or
 seeking to the end leaves the previous order intact. The server applies the
 same filter to existing history and keeps skip statistics.
 
+### Smart playlists
+
+A smart playlist picks its songs by rules and keeps itself up to date. Choose
+**New smart playlist** when creating a playlist in the Web Player and combine
+rules such as genre, artist, year, times played, liked or added in the last 30
+days. The Android and TV apps show and play these playlists; they are edited in
+the Web Player. The songs follow the likes and listening of the owner, also when
+the playlist is shared. **Turn into a normal playlist** keeps the present songs
+and lets you edit them by hand.
+
+### Backups
+
+**Administration → Server → Backups** saves accounts, likes, playlists,
+listening history and settings, but no music files. A copy is made every day
+and the last seven are kept; change or switch this off there. Copies are stored
+in the `backups` folder of the Player data directory, on the same disk, so
+download one now and then. **Restore** replaces everything with the state of the
+backup and first saves the present state. Keep downloaded copies private: they
+contain app passwords and the connections to Last.fm and ListenBrainz.
+
+## Optional connections
+
+All of these are off until an administrator switches them on under
+**Administration → Server**.
+
+### Last.fm and ListenBrainz
+
+After **Allow sending** is on, every user can connect an account under
+**Account → Listening history elsewhere**. A song counts after half of it or
+four minutes, whichever comes first, if it is longer than 30 seconds. Songs wait
+on the server for up to 13 days when the service cannot be reached. ListenBrainz
+is free and only needs the user's token. Last.fm also needs an API key and
+shared secret from the administrator, and Last.fm gives these only to accounts
+with a paid Pro subscription.
+
+### Speakers and TVs
+
+With **Allow playing on other devices**, the speaker button of the Web Player
+and the title at the top of the Android player open a list of DLNA devices and
+Chromecasts. The server plays the queue there, so the browser or app can be
+closed; opened again, it is the remote control. Volume changes apply to the
+device. The equalizer, crossfade, online previews and the Android sleep timer do
+not work there.
+
+Found devices are remembered for ten minutes, so the list opens at once; **Search
+again** looks for new ones. A TV that is just waking up can take a while to
+answer: the same song waits for it for about a minute. After that the queue comes
+back to the browser or phone.
+
+The device loads the music from the server, so both must be in the same home
+network and the server must be reachable from it (see
+[Connect devices on your home network](#connect-devices-on-your-home-network)).
+Playing can only be started from the home network. Devices are not found by
+themselves from inside a Docker bridge network: enter their addresses under
+**Device addresses**, or use host networking.
+
+### Other music apps (Subsonic)
+
+With **Allow Subsonic apps**, apps that speak the Subsonic or OpenSubsonic
+protocol can play from the server.
+
+1. Open **Account → Other music apps** in the Web Player and choose **Create
+   password**. It is shown only once.
+2. In the app, enter the server address without `/player/`, your Player username
+   and this app password. Your Player password does not work there.
+
+The app sees the libraries your account can see. Browsing, search, streaming
+with conversion, covers, lyrics, likes, playlists, play counts and the saved
+queue are supported; ratings, podcasts, radio stations and shares are not. Smart
+playlists are read-only. The network rules of the Player apply unchanged. Use an
+`https` address away from home, as Subsonic sign-in is weak on its own.
+
 ## Connect devices on your home network
 
 The desktop application normally listens only on its own computer. Enable
@@ -144,6 +216,10 @@ the classic cover. Switching back restores your saved ring preference.
 In the Android client, swipe up on the mini player or album cover to open the
 queue. Swipe down from the queue sheet's handle to close it. Create playlists
 from the library or save tracks, albums and the queue to an editable playlist.
+
+The clock button beside the song title sets a sleep timer: 15 to 90 minutes or
+the end of the song. The music fades out before it stops. On Android TV the
+clock button in the player steps through the same choices.
 
 Online discovery uses the enabled providers. Items already in your library play
 from your server; supported unowned items may offer preview clips. Accounts with
@@ -308,6 +384,11 @@ Restart the server after editing its active `.env` file manually.
   library scan and the account's library access.
 - **Download controls are unavailable:** grant download permission to the Player
   account and check which online providers are enabled.
+- **No speaker or TV is found:** switch the device on, check that it is in the
+  server's network, and allow the server's outgoing multicast traffic. With
+  Docker, enter the device address.
+- **A Subsonic app cannot sign in:** use the app password from the account page
+  and the address without `/player/`; a new password signs older apps out.
 - **Android update will not install over an older APK:** check that both APKs
   use the same signing key. Switching from a locally signed test APK to the
   official release key requires a reinstall.

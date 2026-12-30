@@ -89,8 +89,28 @@ class Api(private val servers: ServerManager, private val prefs: Prefs, private 
   suspend fun me(): Me {
     val o = get("/me")
     val u = o.getJSONObject("user")
-    return Me(u.optString("username"), u.optString("displayName"), u.optString("role"), o.optJSONObject("permissions")?.optBoolean("canDownload") ?: false)
+    return Me(u.optString("username"), u.optString("displayName"), u.optString("role"), o.optJSONObject("permissions")?.optBoolean("canDownload") ?: false, o.optBoolean("cast"))
   }
+
+  // ---- playing on a speaker or TV ---------------------------------------------------
+
+  /** The server remembers them for some minutes; [fresh] looks again. */
+  suspend fun castDevices(fresh: Boolean) = get("/cast/devices${if (fresh) "?fresh=1" else ""}").optJSONArray("items").mapObjects(::parseCastDevice)
+
+  /** The running session and, with [tracks], its songs. */
+  suspend fun castState(tracks: Boolean = false) = parseCastAnswer(get("/cast/session${if (tracks) "?tracks=1" else ""}"))
+
+  suspend fun castStart(device: CastDevice, trackIds: List<Long>, index: Int, position: Double, repeat: String): CastState? =
+    parseCastState(post("/cast/session", JSONObject().put("deviceId", device.id).put("trackIds", JSONArray(trackIds)).put("index", index).put("position", position).put("repeat", repeat)))
+
+  suspend fun castCommand(action: String, vararg values: Pair<String, Any>): CastAnswer {
+    val body = JSONObject().put("action", action)
+    values.forEach { (key, value) -> body.put(key, if (value is List<*>) JSONArray(value) else value) }
+    return parseCastAnswer(request("PATCH", "/cast/session", body))
+  }
+
+  /** Ends it; returns the second at which the song was. */
+  suspend fun castStop(): Double? = request("DELETE", "/cast/session").let { if (it.has("position")) it.optDouble("position") else null }
 
   // ---- library --------------------------------------------------------------------
 

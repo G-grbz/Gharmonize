@@ -132,7 +132,17 @@ private fun MainUi(theme: String, resumeTick: Int, open: String?, onOpened: () -
   val state = remember { AppState(context, scope, player) }
   DisposableEffect(Unit) {
     player.connect()
+    player.onCastEnded = { device, lost -> state.messageRes(if (lost) R.string.cast_lost else R.string.cast_ended, device.name) }
+    player.onCastError = { state.message(state.errorText(it)) }
     onDispose { player.release() }
+  }
+  // A speaker or TV may still be playing what was started here earlier.
+  LaunchedEffect(state.me?.canCast, player.connected, resumeTick) {
+    if (state.me?.canCast == true && player.connected) player.resumeCast(state.api, scope)
+  }
+  androidx.lifecycle.compose.LifecycleStartEffect(player) {
+    player.visible = true
+    onStopOrDispose { player.visible = false }
   }
   val activeServer by App.instance.servers.active.collectAsState()
   LaunchedEffect(activeServer) { if (activeServer != null) state.refreshServers() }

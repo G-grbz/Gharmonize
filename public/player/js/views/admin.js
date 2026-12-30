@@ -1,10 +1,13 @@
 // Administration: server settings, download bridge, libraries, users with
 // library grants and download rights, devices and caches.
 
-import { app } from '../app.js'
+import { app, bus } from '../app.js'
 import { get, post, patch, put, del } from '../api.js'
 import { h, t, icon, iconButton, clear, toggle, toast, toastError, modal, confirmDialog, promptDialog, fmtBytes, fmtRelative, fmtNumber, emptyState, errorText } from '../dom.js'
-import { refreshPlaylists } from '../components.js'
+import { refreshPlaylists, copyText, copyButton } from '../components.js'
+import { backupSection } from './backups.js'
+import { scrobbleAdminSection } from './scrobble.js'
+import { subsonicAdminSection } from './subsonic.js'
 
 const TABS = ['server', 'remote', 'libraries', 'users', 'downloads', 'health']
 const DOWNLOAD_FORMATS = {
@@ -35,7 +38,7 @@ async function saveConfig(patchBody) {
 // ---- server ------------------------------------------------------------------------
 
 async function serverTab() {
-  const [{ config, remoteAccess }, cache, status] = await Promise.all([get('/admin/config'), get('/admin/cache'), get('/status')])
+  const [{ config, remoteAccess, lastfm }, cache, status] = await Promise.all([get('/admin/config'), get('/admin/cache'), get('/status')])
   const box = h('div', { class: 'stack-lg' })
   const name = h('input', { class: 'input', type: 'text', value: config.serverName, maxlength: 64 })
   name.addEventListener('change', () => saveConfig({ serverName: name.value }))
@@ -46,6 +49,9 @@ async function serverTab() {
   const cacheMb = h('input', { class: 'input input--num', type: 'number', min: '0', max: '524288', step: '256', value: String(config.transcodeCacheMb) })
   cacheMb.addEventListener('change', () => saveConfig({ transcodeCacheMb: Number(cacheMb.value) }))
   const usage = h('span', { class: 'muted small', text: t('player.admin.cacheUsage', { size: fmtBytes(cache.transcode?.bytes), files: fmtNumber(cache.transcode?.files || 0) }) })
+
+  const castAddresses = h('input', { class: 'input', type: 'text', value: config.castAddresses.join(', '), placeholder: '192.168.1.50', spellcheck: 'false', 'aria-label': t('player.admin.castAddresses') })
+  castAddresses.addEventListener('change', async () => { const saved = await saveConfig({ castAddresses: castAddresses.value }); if (saved) castAddresses.value = saved.castAddresses.join(', ') })
 
   const providers = h('div', { class: 'chips chips--wrap' }, PROVIDERS.map((p) => {
     const input = h('input', { type: 'checkbox', checked: config.onlineProviders.includes(p) })
@@ -71,6 +77,17 @@ async function serverTab() {
       h('div', { class: 'row-actions' }, usage, h('button', { type: 'button', class: 'btn btn--outline btn--sm', onclick: async () => {
         try { await del('/admin/cache'); usage.textContent = t('player.admin.cacheUsage', { size: fmtBytes(0), files: 0 }); toast(t('player.admin.cacheCleared'), { type: 'success' }) } catch (error) { toastError(error) }
       } }, icon('trash', { size: 16 }), t('player.admin.clearCache')))),
+    card(t('player.admin.cast'), t('player.admin.castHint'),
+      settingRow(t('player.admin.castEnabled'), null, toggle(config.castEnabled, async (v) => {
+        const saved = await saveConfig({ castEnabled: v })
+        if (!saved) return
+        app.status = { ...app.status, cast: saved.castEnabled }
+        bus.emit('cast:available', saved.castEnabled)
+      })),
+      settingRow(t('player.admin.castAddresses'), t('player.admin.castAddressesHint'), castAddresses)),
+    scrobbleAdminSection({ card, settingRow, saveConfig, config, lastfm }),
+    subsonicAdminSection({ card, settingRow, saveConfig, config }),
+    backupSection({ card, settingRow, saveConfig }),
     card(t('player.admin.remote'), null,
       settingRow(t('player.admin.remoteMode'), t('player.admin.remoteHint'), h('span', { class: ['pill', remoteAccess !== 'off' && 'pill--accent'], text: t(`player.admin.remote_${remoteAccess}`) })),
       settingRow(t('player.admin.yourNetwork'), null, h('span', { class: 'pill', text: t(`player.admin.net_${status.network || 'lan'}`) })),
@@ -79,19 +96,6 @@ async function serverTab() {
 }
 
 // ---- remote access ---------------------------------------------------------------
-
-async function copyText(text, field) {
-  try { await navigator.clipboard.writeText(text) } catch {
-    field?.focus()
-    field?.select()
-    if (!field || !document.execCommand?.('copy')) { toast(text); return }
-  }
-  toast(t('player.pair.copied'), { type: 'success', timeout: 1500 })
-}
-
-function copyButton(text) {
-  return iconButton('copy', t('player.pair.copyLink'), () => copyText(text), { size: 16 })
-}
 
 async function remoteTab() {
   const box = h('div', { class: 'stack-lg' })
@@ -306,7 +310,7 @@ async function librariesTab() {
           h('div', { class: 'lib__name' }, h('b', { text: lib.name }), lib.isDefault ? h('span', { class: 'pill pill--accent', text: t('player.admin.defaultLibrary') }) : null, offline ? h('span', { class: 'pill pill--warn', text: t('player.admin.offline') }) : null),
           h('code', { class: 'lib__path', text: lib.path }),
           h('span', { class: 'muted small', text: [plural2(lib.trackCount), lib.lastScanAt ? t('player.admin.lastScan', { when: fmtRelative(lib.lastScanAt) }) : t('player.admin.neverScanned')].join(' · ') }),
-          offline && lib.lastScanError ? h('span', { class: 'form-error small', text: lib.lastScanError }) : null),
+          offline && lib.lastScanError ? h('span', { class: 'form-error small', text: scanError(lib.lastScanError) }) : null),
         h('div', { class: 'lib__actions' },
           toggle(lib.enabled, async (v, input) => {
             try {
@@ -321,6 +325,11 @@ async function librariesTab() {
             const name = await promptDialog({ title: t('player.admin.rename'), label: t('player.admin.libraryName'), value: lib.name, maxLength: 80 })
             if (!name) return
             try { await patch(`/admin/libraries/${lib.id}`, { name }); load() } catch (error) { toastError(error) }
+          }),
+          lib.isDefault ? null : iconButton('folder', t('player.admin.moveLibrary'), async () => {
+            const path = await promptDialog({ title: t('player.admin.moveLibrary'), label: t('player.admin.moveLibraryHint'), value: lib.path, maxLength: 4096 })
+            if (!path || path === lib.path) return
+            try { await patch(`/admin/libraries/${lib.id}`, { path }); load() } catch (error) { toastError(error) }
           }),
           lib.isDefault ? null : iconButton('trash', t('player.admin.removeLibrary'), async () => {
             if (!await confirmDialog({ title: t('player.admin.removeLibrary'), message: t('player.admin.removeLibraryConfirm', { name: lib.name }), danger: true, confirmLabel: t('player.common.delete') })) return
@@ -357,6 +366,12 @@ async function librariesTab() {
     card(t('player.admin.addLibrary'), t('player.admin.addLibraryHint'), form, h('p', { class: 'muted small', text: t('player.admin.dockerHint') })))
   await load()
   return box
+}
+
+// The scanner's own reasons are codes; anything else is a system message.
+function scanError(reason) {
+  const text = t(`player.admin.scan_${reason}`)
+  return text === `player.admin.scan_${reason}` ? reason : text
 }
 
 function plural2(n) {

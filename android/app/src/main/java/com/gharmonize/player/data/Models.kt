@@ -73,6 +73,10 @@ data class Playlist(
   val editable: Boolean,
   val owner: String,
   val tracks: List<Track> = emptyList(),
+  /** Filled by rules: updates itself, so no song can be added or removed by hand. */
+  val smart: Boolean = false,
+  /** This account's own playlist (smart ones are not editable). */
+  val own: Boolean = editable,
 )
 
 /** A Deezer / YouTube Music / Spotify result, badged with library state. */
@@ -210,7 +214,16 @@ data class OnlineSearchResult(val tracks: List<OnlineItem>, val albums: List<Onl
 /** Mixes (artist radios) and playlists made around one artist. */
 data class ArtistMixes(val artist: String, val mixes: List<OnlineItem>, val playlists: List<OnlineItem>)
 
-data class Me(val username: String, val displayName: String, val role: String, val canDownload: Boolean)
+data class Me(val username: String, val displayName: String, val role: String, val canDownload: Boolean, val canCast: Boolean = false)
+
+/** A speaker or TV of the home network. [kind]: "cast" (Chromecast) or "dlna". */
+data class CastDevice(val id: String, val name: String, val kind: String, val model: String)
+
+/** What such a device plays. [playback]: playing, paused or loading; times in seconds. */
+data class CastState(
+  val device: CastDevice, val playback: String, val trackIds: List<Long>, val index: Int,
+  val position: Double, val duration: Double, val volume: Float?, val repeat: String,
+)
 
 // ---- JSON parsing ------------------------------------------------------------------
 
@@ -276,6 +289,23 @@ fun parseArtist(o: JSONObject): Artist = Artist(
   note = o.strOrNull("note") ?: "",
 )
 
+fun parseCastDevice(o: JSONObject) = CastDevice(o.str("id"), o.str("name"), o.str("kind"), o.str("model"))
+
+/** [state] is null when nothing plays elsewhere; [lost]: because the device did not answer. */
+data class CastAnswer(val state: CastState?, val lost: Boolean, val tracks: List<Track>)
+
+fun parseCastAnswer(o: JSONObject) = CastAnswer(parseCastState(o), o.str("reason") in setOf("lost", "failed"), o.optJSONArray("tracks").mapObjects(::parseTrack))
+
+/** Null when nothing plays elsewhere. */
+fun parseCastState(o: JSONObject): CastState? {
+  if (!o.optBoolean("active")) return null
+  val ids = o.optJSONArray("trackIds")
+  return CastState(
+    parseCastDevice(o.optJSONObject("device") ?: JSONObject()), o.str("state"), (0 until (ids?.length() ?: 0)).map { ids!!.getLong(it) }, o.optInt("index"),
+    o.optDouble("position", 0.0), o.optDouble("duration", 0.0), if (o.isNull("volume")) null else o.optDouble("volume").toFloat(), o.str("repeat"),
+  )
+}
+
 fun parsePlaylist(o: JSONObject): Playlist = Playlist(
   id = o.optLong("id"),
   name = o.str("name"),
@@ -286,6 +316,8 @@ fun parsePlaylist(o: JSONObject): Playlist = Playlist(
   editable = o.optBoolean("editable"),
   owner = o.optJSONObject("owner")?.str("displayName") ?: "",
   tracks = o.optJSONArray("tracks").mapObjects(::parseTrack),
+  smart = o.optBoolean("smart"),
+  own = o.optBoolean("editable") || o.optBoolean("owned"),
 )
 
 fun parseOnline(o: JSONObject): OnlineItem {

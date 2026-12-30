@@ -115,6 +115,8 @@ export class Engine {
     this.played = { uid: null, seconds: 0, lastPos: null }
     this.sleep = { timer: null, until: null, endOfTrack: false }
     this.userId = null
+    // Set while a speaker or TV plays this queue (cast.js).
+    this.remote = null
     this.lastSave = 0
     this.lastPositionState = 0
     this.setupMediaSession()
@@ -164,9 +166,10 @@ export class Engine {
   }
 
   get current() { return this.queue[this.index] || null }
-  get playing() { return !this.audio.paused && !this.audio.ended }
-  get position() { return this.audio.currentTime || (this.pendingStart ?? 0) }
+  get playing() { return this.remote ? this.remote.playing : !this.audio.paused && !this.audio.ended }
+  get position() { return this.remote ? this.remote.position : this.audio.currentTime || (this.pendingStart ?? 0) }
   get duration() {
+    if (this.remote) return this.remote.duration || this.current?.duration || 0
     const d = this.audio.duration
     if (Number.isFinite(d) && d > 0 && this.audio.getAttribute('src')) return d
     return this.current?.duration || 0
@@ -174,9 +177,19 @@ export class Engine {
 
   // ---- public API ----------------------------------------------------------
 
-  play(items, startIndex = 0, { context = null, shuffle = null } = {}) {
+  // Only songs of the library can be played on another device.
+  playable(items) {
     const list = items.filter(Boolean)
+    if (!this.remote || !list.length) return list
+    const own = list.filter((item) => item.type === 'library')
+    if (!own.length) toast(t('player.cast.onlyLibrary'))
+    return own
+  }
+
+  play(items, startIndex = 0, { context = null, shuffle = null } = {}) {
+    const list = this.playable(items)
     if (!list.length) return
+    startIndex = Math.max(0, list.indexOf(items[startIndex]))
     if (shuffle !== null) this.shuffle = Boolean(shuffle)
     let start = Math.max(0, Math.min(startIndex, list.length - 1))
     this.ordered = list.slice()
@@ -197,7 +210,7 @@ export class Engine {
   }
 
   playNext(items) {
-    const list = items.filter(Boolean)
+    const list = this.playable(items)
     if (!list.length) return
     if (this.index < 0) return this.play(list, 0)
     this.queue.splice(this.index + 1, 0, ...list)
@@ -210,7 +223,7 @@ export class Engine {
   }
 
   addToQueue(items) {
-    const list = items.filter(Boolean)
+    const list = this.playable(items)
     if (!list.length) return
     if (this.index < 0) return this.play(list, 0)
     // User-queued songs go before automatically added ones.
@@ -255,12 +268,14 @@ export class Engine {
 
   toggle() {
     if (!this.current) return
+    if (this.remote) return this.remote.toggle()
     if (!this.audio.getAttribute('src')) return this.load(this.current, { autoplay: true, startAt: this.pendingStart })
     if (this.audio.paused) this.resume()
     else this.pause()
   }
 
   resume() {
+    if (this.remote) return this.remote.play()
     if (this.current?.type === 'library') this.equalizer.resume()
     this.audio.play().catch((error) => {
       if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') this.onError()
@@ -269,6 +284,7 @@ export class Engine {
   }
 
   pause() {
+    if (this.remote) return this.remote.pause()
     this.finishFade()
     this.audio.pause()
   }
@@ -319,6 +335,7 @@ export class Engine {
 
   seek(seconds) {
     const target = Math.max(0, Math.min(Number(seconds) || 0, this.duration || Number(seconds) || 0))
+    if (this.remote) return this.remote.seek(target)
     if (!this.audio.getAttribute('src')) { this.pendingStart = target; this.onTime(); return }
     try { this.audio.currentTime = target } catch {}
     this.onTime()
@@ -327,16 +344,22 @@ export class Engine {
   setVolume(value) {
     this.volume = clamp01(value)
     if (this.volume > 0 && this.muted) this.muted = false
-    this.applyVolume()
-    store.set('volume', this.volume)
-    store.set('muted', this.muted)
+    if (this.remote) this.remote.setVolume(this.volume)
+    else {
+      this.applyVolume()
+      store.set('volume', this.volume)
+      store.set('muted', this.muted)
+    }
     bus.emit('player:volume', { volume: this.volume, muted: this.muted })
   }
 
   toggleMute() {
     this.muted = !this.muted
-    this.applyVolume()
-    store.set('muted', this.muted)
+    if (this.remote) this.remote.setVolume(this.muted ? 0 : this.volume)
+    else {
+      this.applyVolume()
+      store.set('muted', this.muted)
+    }
     bus.emit('player:volume', { volume: this.volume, muted: this.muted })
   }
 
@@ -424,12 +447,18 @@ export class Engine {
     })
   }
 
-  reset() {
-    this.flushPlay(false)
+  /** Lets go of the sound of this page; the queue stays. */
+  stopLocal() {
     this.finishFade()
     this.audio.pause()
     this.a.removeAttribute('src'); this.a.load()
     this.b.removeAttribute('src'); this.b.load()
+  }
+
+  reset() {
+    this.remote?.detach()
+    this.flushPlay(false)
+    this.stopLocal()
     this.queue = []
     this.index = -1
     this.userId = null
@@ -465,6 +494,13 @@ export class Engine {
 
   load(item, { autoplay = true, startAt = null, keepHistory = false, quality = null } = {}) {
     if (!item) return
+    if (this.remote) {
+      this.remote.load(startAt)
+      this.prefetchAutoplay()
+      bus.emit('player:track', item)
+      this.save()
+      return
+    }
     this.finishFade()
     if (!keepHistory) this.flushPlay(false)
     const src = this.srcFor(item, quality || app.prefs.quality)
@@ -648,6 +684,7 @@ export class Engine {
   }
 
   fadeOutAndPause() {
+    if (this.remote) return this.remote.pause()
     this.finishFade()
     const audio = this.audio
     const start = audio.volume
@@ -795,15 +832,17 @@ export class Engine {
 
   emitState() {
     if (navigator.mediaSession) navigator.mediaSession.playbackState = this.current ? (this.playing ? 'playing' : 'paused') : 'none'
-    bus.emit('player:state', { playing: this.playing, loading: this.loading && this.playing !== false && Boolean(this.audio.getAttribute('src')) })
+    bus.emit('player:state', { playing: this.playing, loading: this.loading && this.playing !== false && Boolean(this.remote || this.audio.getAttribute('src')) })
   }
 
   emitQueue() {
+    this.remote?.syncQueue()
     bus.emit('player:queue', { queue: this.queue, index: this.index })
     this.save()
   }
 
   emitMode() {
+    this.remote?.syncRepeat()
     bus.emit('player:mode', { shuffle: this.shuffle, repeat: this.repeat })
   }
 

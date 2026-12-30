@@ -85,6 +85,21 @@ object FluentIcons {
       addPath(pathData = PathParser().parsePathString("M10 9C10 7.89543 10.8954 7 12 7H16C17.1046 7 18 7.89543 18 9V10C18 11.1046 17.1046 12 16 12H12C10.8954 12 10 11.1046 10 10V9ZM12 8.5C11.7239 8.5 11.5 8.72386 11.5 9V10C11.5 10.2761 11.7239 10.5 12 10.5H16C16.2761 10.5 16.5 10.2761 16.5 10V9C16.5 8.72386 16.2761 8.5 16 8.5H12ZM4 4C2.89543 4 2 4.89543 2 6V18C2 19.1046 2.89543 20 4 20H20C21.1046 20 22 19.1046 22 18V6C22 4.89543 21.1046 4 20 4H4ZM20 5.5C20.2761 5.5 20.5 5.72386 20.5 6V18C20.5 18.2761 20.2761 18.5 20 18.5H7.5V5.5H20ZM4 5.5H6V18.5H4C3.72386 18.5 3.5 18.2761 3.5 18V6C3.5 5.72386 3.72386 5.5 4 5.5Z").toNodes(), fill = SolidColor(Color.Black), pathFillType = PathFillType.NonZero)
     }.build()
   }
+  val Speaker: ImageVector by lazy {
+    ImageVector.Builder(name = "Fluent.speaker", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+      addPath(pathData = PathParser().parsePathString("M7 2H17C18.6569 2 20 3.34315 20 5V19C20 20.6569 18.6569 22 17 22H7C5.34315 22 4 20.6569 4 19V5C4 3.34315 5.34315 2 7 2ZM7 3.5C6.17157 3.5 5.5 4.17157 5.5 5V19C5.5 19.8284 6.17157 20.5 7 20.5H17C17.8284 20.5 18.5 19.8284 18.5 19V5C18.5 4.17157 17.8284 3.5 17 3.5H7ZM12 9.75A4.5 4.5 0 1 1 12 18.75A4.5 4.5 0 0 1 12 9.75ZM12 11.25A3 3 0 1 0 12 17.25A3 3 0 0 0 12 11.25ZM12 5.25A1.25 1.25 0 1 1 12 7.75A1.25 1.25 0 0 1 12 5.25Z").toNodes(), fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd)
+    }.build()
+  }
+  val Phone: ImageVector by lazy {
+    ImageVector.Builder(name = "Fluent.phone", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+      addPath(pathData = PathParser().parsePathString("M8 2H16C17.6569 2 19 3.34315 19 5V19C19 20.6569 17.6569 22 16 22H8C6.34315 22 5 20.6569 5 19V5C5 3.34315 6.34315 2 8 2ZM8 3.5C7.17157 3.5 6.5 4.17157 6.5 5V19C6.5 19.8284 7.17157 20.5 8 20.5H16C16.8284 20.5 17.5 19.8284 17.5 19V5C17.5 4.17157 16.8284 3.5 16 3.5H8ZM10.75 17H13.25C13.6642 17 14 17.3358 14 17.75C14 18.1642 13.6642 18.5 13.25 18.5H10.75C10.3358 18.5 10 18.1642 10 17.75C10 17.3358 10.3358 17 10.75 17Z").toNodes(), fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd)
+    }.build()
+  }
+  val Clock: ImageVector by lazy {
+    ImageVector.Builder(name = "Fluent.clock", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+      addPath(pathData = PathParser().parsePathString("M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2ZM12 3.5C7.30558 3.5 3.5 7.30558 3.5 12C3.5 16.6944 7.30558 20.5 12 20.5C16.6944 20.5 20.5 16.6944 20.5 12C20.5 7.30558 16.6944 3.5 12 3.5ZM11.25 6.75C11.25 6.33579 11.5858 6 12 6C12.4142 6 12.75 6.33579 12.75 6.75V11.6893L15.2803 14.2197C15.5732 14.5126 15.5732 14.9874 15.2803 15.2803C14.9874 15.5732 14.5126 15.5732 14.2197 15.2803L11.4697 12.5303C11.329 12.3897 11.25 12.1989 11.25 12V6.75Z").toNodes(), fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd)
+    }.build()
+  }
   val Check: ImageVector by lazy {
     ImageVector.Builder(name = "Fluent.checkmark", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
       addPath(pathData = PathParser().parsePathString("M4.53033 12.9697C4.23744 12.6768 3.76256 12.6768 3.46967 12.9697C3.17678 13.2626 3.17678 13.7374 3.46967 14.0303L7.96967 18.5303C8.26256 18.8232 8.73744 18.8232 9.03033 18.5303L20.0303 7.53033C20.3232 7.23744 20.3232 6.76256 20.0303 6.46967C19.7374 6.17678 19.2626 6.17678 18.9697 6.46967L8.5 16.9393L4.53033 12.9697Z").toNodes(), fill = SolidColor(Color.Black), pathFillType = PathFillType.NonZero)

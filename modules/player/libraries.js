@@ -116,12 +116,34 @@ export function createLibraryStore(db, { defaultLibraryDir, now = () => Date.now
     return get(Number(info.lastInsertRowid))
   }
 
-  function update(id, { name, enabled } = {}) {
+  // The same music in another folder (new computer, other mount point): songs
+  // keep their identity, so playlists, likes and history stay intact.
+  function relocated(row, rawPath) {
+    if (row.is_default) throw new LibraryError('LIBRARY_DEFAULT_LOCKED', 'The Gharmonize download library follows the Gharmonize data folder.', 409)
+    const real = validateLibraryPath(rawPath)
+    if (real === row.path) return row.path
+    for (const lib of stmt.list.all()) {
+      if (lib.id !== row.id && (isSameOrInside(real, lib.path) || isSameOrInside(lib.path, real))) {
+        throw new LibraryError('LIBRARY_OVERLAP', `This folder overlaps with the library "${lib.name}".`, 409)
+      }
+    }
+    const sample = db.prepare('SELECT rel_path FROM tracks WHERE library_id = ? ORDER BY random() LIMIT 200').all(row.id)
+    const present = sample.filter(({ rel_path: rel }) => fs.existsSync(path.join(real, rel))).length
+    if (present < sample.length / 2) throw new LibraryError('LIBRARY_PATH_MISMATCH', 'The songs of this library are not in that folder.', 409)
+    return real
+  }
+
+  function update(id, { name, enabled, path: nextPath } = {}) {
     const row = stmt.byId.get(Number(id))
     if (!row) throw new LibraryError('LIBRARY_NOT_FOUND', 'Library not found.', 404)
     const nextName = name !== undefined ? (String(name).trim().slice(0, 80) || row.name) : row.name
     const nextEnabled = enabled !== undefined ? (enabled ? 1 : 0) : row.enabled
-    db.prepare('UPDATE libraries SET name = ?, enabled = ? WHERE id = ?').run(nextName, nextEnabled, row.id)
+    const finalPath = nextPath !== undefined ? relocated(row, nextPath) : row.path
+    db.prepare('UPDATE libraries SET name = ?, enabled = ?, path = ? WHERE id = ?').run(nextName, nextEnabled, finalPath, row.id)
+    const downloads = String(getSetting(db, DOWNLOAD_DIR_KEY, '') || '')
+    if (finalPath !== row.path && downloads && isSameOrInside(downloads, row.path)) {
+      setSetting(db, DOWNLOAD_DIR_KEY, path.join(finalPath, path.relative(row.path, downloads)))
+    }
     return get(row.id)
   }
 

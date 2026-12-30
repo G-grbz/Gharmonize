@@ -45,6 +45,9 @@ Full guide: [YTLIVE.md](YTLIVE.md)
 * Tune each Android output with offline AutoEQ profiles, a 10-band equalizer, parametric EQ, ReplayGain and crossfeed. [View the signal path](PLAYER.md#android-audio-settings) and check USB DAC capabilities.
 * Play music on Android TV and Google TV with a remote-friendly interface. Use the Android phone app to scan the TV's pairing QR code.
 * Discover music through enabled providers, follow artists to receive new-release notifications, and sync supported online playlists to your library. Accounts with download permission can add supported tracks through Gharmonize's download engine.
+* Create [smart playlists](PLAYER.md#smart-playlists) that follow your own rules, and set a sleep timer on the web, Android and Android TV.
+* Optional, off by default: send your listening history to [Last.fm and ListenBrainz](PLAYER.md#lastfm-and-listenbrainz), play on [DLNA speakers, TVs and Chromecast](PLAYER.md#speakers-and-tvs), and use the library in [other music apps](PLAYER.md#other-music-apps-subsonic) through the Subsonic API.
+* Accounts, playlists and listening history are [backed up every day](PLAYER.md#backups) and can be restored from the browser.
 * Administrators can configure music libraries, scan folders, manage access, and use library health tools to find and repair issues. Player supports home network access and can connect remotely through Tailscale or Cloudflare Tunnel.
 
 See the [Player setup guide](PLAYER.md) for installation, device pairing, library configuration, and remote access.

@@ -44,6 +44,15 @@ sealed interface Route {
   data object Notifications : Route
 }
 
+private val CAST_ERRORS = mapOf(
+  "CAST_HOME_ONLY" to R.string.cast_home_only,
+  "CAST_DEVICE_GONE" to R.string.cast_device_gone,
+  "CAST_EMPTY" to R.string.cast_empty,
+  "CAST_NO_ADDRESS" to R.string.cast_no_address,
+  "CAST_FAILED" to R.string.cast_failed,
+  "CAST_LOST" to R.string.cast_no_answer,
+)
+
 /** UI state shared by all screens: navigation, player, downloads, messages. */
 class AppState(private val context: Context, val scope: CoroutineScope, val player: PlayerController) {
   /** Keeps a search text and / or the result picked from it in the user's search history. */
@@ -59,6 +68,8 @@ class AppState(private val context: Context, val scope: CoroutineScope, val play
   val top: Route get() = stack.last()
 
   var me by mutableStateOf<Me?>(null)
+  /** Speakers and TVs of the last look, shown at once when the dialog opens again. */
+  var castDevices: List<com.gharmonize.player.data.CastDevice>? = null
   /** Unread server notifications (new releases of followed artists). */
   var unreadNotifications by mutableStateOf(0)
 
@@ -134,6 +145,7 @@ class AppState(private val context: Context, val scope: CoroutineScope, val play
     e is ApiException && e.code == "SERVER_UNREACHABLE" -> context.getString(R.string.error_unreachable)
     e is ApiException && e.code == "DOWNLOADS_NOT_ALLOWED" -> context.getString(R.string.downloads_not_allowed)
     e is ApiException && e.code == "ALREADY_DOWNLOADING" -> context.getString(R.string.group_already_downloading)
+    e is ApiException && CAST_ERRORS[e.code] != null -> context.getString(CAST_ERRORS.getValue(e.code))
     e is ApiException -> e.message ?: context.getString(R.string.error_generic)
     else -> context.getString(R.string.error_generic)
   }

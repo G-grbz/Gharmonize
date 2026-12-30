@@ -28,7 +28,7 @@ function libraryView(tabParam) {
   root.append(h('header', { class: 'page-head' }, h('h1', { class: 'page-title', text: t('player.nav.library') }), tools), tabs, content)
 
   if (tab === 'playlists') {
-    tools.append(h('button', { type: 'button', class: 'btn btn--outline', onclick: () => createPlaylistFlow().then((pl) => pl && app.nav(`/playlist/${pl.id}`)) }, icon('plus', { size: 18 }), t('player.playlist.create')))
+    tools.append(h('button', { type: 'button', class: 'btn btn--outline', onclick: () => createPlaylistFlow([], { offerSmart: true }).then((pl) => pl && app.nav(`/playlist/${pl.id}`)) }, icon('plus', { size: 18 }), t('player.playlist.create')))
     const gridEl = h('div', { class: 'card-grid' })
     const liked = h('a', { class: 'card card--liked', href: '#/liked' },
       h('div', { class: 'liked-art' }, icon('heartFill', { size: 42 })),

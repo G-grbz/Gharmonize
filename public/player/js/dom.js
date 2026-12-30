@@ -301,13 +301,15 @@ export function confirmDialog({ title, message, confirmLabel = t('player.common.
   }).then(Boolean)
 }
 
-export function promptDialog({ title, label, value = '', placeholder = '', confirmLabel = t('player.common.save'), maxLength = 120 }) {
+export function promptDialog({ title, label, value = '', placeholder = '', confirmLabel = t('player.common.save'), maxLength = 120, other = null }) {
   return modal({
     title,
     build: (close) => {
       const input = h('input', { class: 'input', type: 'text', value, placeholder, maxlength: maxLength })
       const form = h('form', { class: 'stack' },
         h('label', { class: 'field' }, h('span', { class: 'field__label', text: label }), input),
+        // Another way to do the same thing: { label, icon, value } closes with value.
+        other && h('button', { type: 'button', class: 'btn btn--outline btn--sm', onclick: () => close(other.value) }, icon(other.icon, { size: 16 }), other.label),
         h('div', { class: 'modal__actions' },
           h('button', { type: 'button', class: 'btn btn--ghost', text: t('player.common.cancel'), onclick: () => close(null) }),
           h('button', { type: 'submit', class: 'btn btn--primary', text: confirmLabel })

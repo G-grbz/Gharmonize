@@ -8,6 +8,8 @@ import { applyAccent, currentAccent, ACCENTS, applyPalette, currentPalette, PALE
 import { showShortcuts } from '../chrome.js'
 import { pairingPanel } from '../pairing.js'
 import { availableProgressStyles, progressStyle } from '../seekbar.js'
+import { scrobbleCard } from './scrobble.js'
+import { subsonicCard } from './subsonic.js'
 
 const QUALITIES = ['original', 'high', 'normal', 'low', 'saver']
 const LANGS = [['tr', 'Türkçe'], ['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español']]
@@ -181,7 +183,8 @@ export async function render() {
     settingRow(t('player.account.canDownload'), null, h('span', { class: ['pill', perms.canDownload && 'pill--accent'], text: perms.canDownload ? t('player.common.yes') : t('player.common.no') })),
     settingRow(t('player.account.libraries'), null, h('div', { class: 'chips chips--wrap' }, (perms.libraries || []).map((l) => h('span', { class: 'chip chip--static', text: l.name }))))))
 
-  cards.append(releasesCard(perms), devicesCard(me), passwordCard())
+  const [scrobbles, subsonic] = await Promise.all([scrobbleCard({ card, settingRow }), subsonicCard({ card, settingRow })])
+  cards.append(...[releasesCard(perms), scrobbles, devicesCard(me), subsonic, passwordCard()].filter(Boolean))
   root.append(
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn btn--danger', onclick: () => import('../app.js').then(({ bus }) => bus.emit('logout')) }, icon('logout', { size: 18 }), t('player.auth.logout'))))
   return { node: root }

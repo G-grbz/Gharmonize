@@ -431,6 +431,43 @@ const MIGRATIONS = [
   `
   ALTER TABLE artist_releases ADD COLUMN info TEXT;
   ALTER TABLE artist_releases ADD COLUMN guess INTEGER;
+  `,
+  // v24: smart playlists (smartPlaylists.js): the rules as JSON, NULL for a
+  // playlist filled by hand.
+  `
+  ALTER TABLE playlists ADD COLUMN rules TEXT;
+  `,
+  // v25: Last.fm / ListenBrainz accounts of the users and the songs that wait
+  // to be sent (scrobble.js).
+  `
+  CREATE TABLE IF NOT EXISTS scrobble_accounts (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    service TEXT NOT NULL,
+    username TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    error TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, service)
+  );
+  CREATE TABLE IF NOT EXISTS scrobble_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    service TEXT NOT NULL,
+    song TEXT NOT NULL,
+    listened_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS scrobble_queue_account_idx ON scrobble_queue(user_id, service, listened_at);
+  `,
+  // v26: passwords for Subsonic apps (subsonic.js) and the queue they save.
+  `
+  CREATE TABLE IF NOT EXISTS subsonic_accounts (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    password TEXT NOT NULL UNIQUE,
+    client TEXT NOT NULL DEFAULT '',
+    queue TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+  );
   `
 ]
 
@@ -444,6 +481,34 @@ export async function openPlayerDatabase(dataDir, { fileName = 'player.db' } = {
   db.exec('PRAGMA busy_timeout = 5000')
   migrate(db)
   return db
+}
+
+// Before a foreign file (an uploaded backup) is opened for real: it must be an
+// intact player database that is not newer than this version, without any
+// trigger or view of its own (they would run with the first statement).
+export async function checkPlayerDatabase(file) {
+  const DatabaseSync = await loadSqlite()
+  const reference = new DatabaseSync(':memory:')
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    db.exec('PRAGMA trusted_schema = OFF')
+    migrate(reference)
+    const version = Number(db.prepare('PRAGMA user_version').get().user_version || 0)
+    if (version > MIGRATIONS.length) throw Object.assign(new Error('made by a newer Gharmonize version'), { code: 'BACKUP_TOO_NEW' })
+    if (version < 1) throw new Error('not a player database')
+    const code = "SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'view')"
+    const known = new Map(reference.prepare(code).all().map((row) => [row.name, row.sql]))
+    for (const row of db.prepare(code).all()) if (known.get(row.name) !== row.sql) throw new Error(`unexpected ${row.name}`)
+    const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name))
+    for (const name of ['users', 'tokens', 'libraries', 'tracks', 'playlists', 'favorites', 'play_history', 'settings']) {
+      if (!tables.has(name)) throw new Error(`${name} is missing`)
+    }
+    const state = db.prepare('PRAGMA quick_check(1)').get()
+    if (Object.values(state)[0] !== 'ok') throw new Error('the file is damaged')
+  } finally {
+    reference.close()
+    db.close()
+  }
 }
 
 function migrate(db) {

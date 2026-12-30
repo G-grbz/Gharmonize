@@ -6,7 +6,7 @@ import { get, post, artworkUrl } from './api.js'
 import { h, append, t, icon, iconButton, setIcon, artwork, fmtTime, fmtRelative, clear, contextMenu, toast, toastError, plural } from './dom.js'
 import { itemArtwork } from './engine.js'
 import { EQ_PRESETS } from './equalizer.js'
-import { heartButton, createPlaylistFlow, trackMenu, onlineMenu, trackInfo, markCurrent, providerName, primaryArtist, artistLinks, averageColor, playCollection } from './components.js'
+import { heartButton, createPlaylistFlow, trackMenu, onlineMenu, trackInfo, markCurrent, providerName, primaryArtist, artistLinks, averageColor, playCollection, playlistSubtitle } from './components.js'
 import { applyTheme, currentTheme } from './theme.js'
 import { saveButton } from './playlistSave.js'
 import { rememberQuery } from './searchHistory.js'
@@ -108,8 +108,13 @@ export function codecName(codec, container = '') {
   return String(codec || container || '').toUpperCase().slice(0, 8)
 }
 
+function openCast() {
+  import('./cast.js').then((m) => m.castDialog()).catch(toastError)
+}
+
 function qualityLabel(item) {
   if (!item) return ''
+  if (app.player.remote) return app.player.remote.device.name
   if (item.type === 'preview') return t('player.badge.preview')
   const q = app.prefs.quality
   if (q !== 'original') return t(`player.quality.short.${q}`)
@@ -327,7 +332,7 @@ function buildSideLibrary() {
           route: `/playlist/${pl.id}`,
           art: artwork(pl.trackCount ? artworkUrl(pl.artwork, 128) : null, { cls: 'side-item__art', placeholder: 'list', seed: pl.name }),
           title: pl.name,
-          sub: [pl.editable ? t('player.kind.playlist') : pl.owner?.displayName, plural(pl.trackCount, 'player.count.track', 'player.count.tracks')].filter(Boolean).join(' · '),
+          sub: [pl.editable ? t('player.kind.playlist') : pl.owned ? t('player.smart.kind') : pl.owner?.displayName, plural(pl.trackCount, 'player.count.track', 'player.count.tracks')].filter(Boolean).join(' · '),
           play: pl.trackCount ? () => playCollection('playlist', pl.id) : null
         }))
       }
@@ -380,7 +385,7 @@ function buildSideLibrary() {
   paint()
   load()
 
-  const create = iconButton('plus', t('player.playlist.create'), () => createPlaylistFlow().then((pl) => pl && app.nav(`/playlist/${pl.id}`)), { cls: 'side-create-btn', size: 20 })
+  const create = iconButton('plus', t('player.playlist.create'), () => createPlaylistFlow([], { offerSmart: true }).then((pl) => pl && app.nav(`/playlist/${pl.id}`)), { cls: 'side-create-btn', size: 20 })
   return h('div', { class: 'side-card side-card--collection' },
     h('div', { class: 'side-sect side-sect--library' },
       h('div', { class: 'side-head' },
@@ -495,6 +500,14 @@ function buildPlayerBar() {
   const lyricsBtn = iconButton('lyrics', t('player.panel.lyrics'), () => togglePanel('lyrics'), { cls: 'ctl ctl--toggle', size: 18 })
   const queueBtn = iconButton('queue', t('player.panel.queue'), () => togglePanel('queue'), { cls: 'ctl ctl--toggle', size: 18 })
   const playlistsBtn = iconButton('playlist', t('player.panel.playlists'), () => togglePanel('playlists'), { cls: 'ctl ctl--toggle', size: 18 })
+  const castBtn = iconButton('cast', t('player.cast.title'), openCast, { cls: 'ctl ctl--toggle', size: 18 })
+  castBtn.hidden = !app.status?.cast
+  bus.on('cast:available', (on) => { castBtn.hidden = !on })
+  bus.on('cast', (device) => {
+    castBtn.classList.toggle('is-on', Boolean(device))
+    castBtn.title = device ? t('player.cast.on', { name: device.name }) : t('player.cast.title')
+    quality.textContent = qualityLabel(p.current)
+  })
   const sleepBtn = iconButton('timer', t('player.sleep.title'), () => sleepMenu(sleepBtn), { cls: 'ctl ctl--toggle', size: 18 })
   const muteBtn = iconButton('volume', t('player.controls.mute'), () => p.toggleMute(), { cls: 'ctl', size: 18 })
   const volume = slider({ cls: 'range--volume', label: t('player.controls.volume'), onInput: (f) => p.setVolume(f), onCommit: (f) => p.setVolume(f) })
@@ -508,7 +521,7 @@ function buildPlayerBar() {
     h('div', { class: 'pb-center' },
       h('div', { class: 'pb-controls' }, shuffle, prev, playBtn, next, repeat),
       h('div', { class: 'pb-progress' }, posLabel, seek.el, durLabel)),
-    h('div', { class: 'pb-right' }, quality, lyricsBtn, queueBtn, playlistsBtn, sleepBtn, h('div', { class: 'pb-volume' }, muteBtn, volume.el), fullBtn),
+    h('div', { class: 'pb-right' }, quality, lyricsBtn, queueBtn, playlistsBtn, castBtn, sleepBtn, h('div', { class: 'pb-volume' }, muteBtn, volume.el), fullBtn),
     mobilePlay)
   // On phones the whole mini player opens the full-screen player (the title
   // and artist links included); only its buttons keep their own action.
@@ -687,7 +700,7 @@ function queueRow(item, index, isCurrent = false) {
 // Your playlists (and the ones shared with you): open one, or play it directly.
 function renderPlaylistsInto(body) {
   clear(body)
-  const create = h('button', { type: 'button', class: 'btn btn--outline btn--sm pl-pick__create', onclick: () => createPlaylistFlow().then((pl) => pl && app.nav(`/playlist/${pl.id}`)) },
+  const create = h('button', { type: 'button', class: 'btn btn--outline btn--sm pl-pick__create', onclick: () => createPlaylistFlow([], { offerSmart: true }).then((pl) => pl && app.nav(`/playlist/${pl.id}`)) },
     icon('plus', { size: 16 }), h('span', { text: t('player.playlist.create') }))
   const liked = h('a', { class: 'q-row pl-pick', href: '#/liked' },
     h('span', { class: 'q-art pl-pick__liked' }, icon('heartFill', { size: 20 })),
@@ -699,7 +712,7 @@ function renderPlaylistsInto(body) {
       artwork(pl.trackCount ? artworkUrl(pl.artwork, 128) : null, { alt: '', cls: 'q-art', placeholder: 'list', seed: pl.name }),
       h('div', { class: 'q-text' },
         h('span', { class: 'q-title', text: pl.name }),
-        h('span', { class: 'q-artist', text: pl.editable ? plural(pl.trackCount, 'player.count.track', 'player.count.tracks') : t('player.playlist.by', { name: pl.owner?.displayName || '' }) })),
+        h('span', { class: 'q-artist', text: playlistSubtitle(pl) })),
       play))
   }
   body.append(h('div', { class: 'panel__section-row' }, h('h3', { class: 'panel__section', text: t('player.panel.playlists') }), create), list)
@@ -883,7 +896,7 @@ function buildFullPlayer() {
   async function openMore({ currentTarget: at }) {
     const item = p.current
     if (!item) return
-    const extraItems = equalizerItems(item)
+    const extraItems = [...equalizerItems(item), app.status?.cast && { label: t('player.cast.title'), icon: 'cast', run: openCast }].filter(Boolean)
     if (item.type !== 'library') {
       if (item.online) onlineMenu(item.online, at, { extraItems })
       return

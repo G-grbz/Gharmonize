@@ -74,7 +74,7 @@ object TvChannels {
       if (!app.prefs.signedIn || !supported(context)) return@withContext emptyMap()
       val api = app.api
       val mixes = runCatching { api.mixes() }.getOrDefault(emptyList())
-      val playlists = runCatching { api.playlists() }.getOrDefault(emptyList()).filter { it.editable }
+      val playlists = runCatching { api.playlists() }.getOrDefault(emptyList()).filter { it.own }
       val home = runCatching { api.home() }.getOrNull()
       val shelves = home?.optJSONArray("shelves").mapObjects { it }
 

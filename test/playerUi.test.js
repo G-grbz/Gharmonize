@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { SMART_FIELDS, SMART_SORTS } from '../modules/player/smartPlaylists.js'
 
 const UI_DIR = 'public/player/js'
 const LOCALES = ['en', 'tr', 'de', 'fr', 'es']
@@ -52,6 +53,11 @@ test('dynamic player keys (statuses, moods, qualities, tabs) are translated', ()
     ...['off', 'tailscale', 'any'].map((x) => `player.admin.remote_${x}`),
     ...['loopback', 'lan', 'tailscale', 'public'].map((x) => `player.admin.net_${x}`),
     ...['idle', 'starting', 'walking', 'reading', 'cleanup', 'done', 'aborted'].map((x) => `player.admin.phase_${x}`),
+    ...Object.keys(SMART_FIELDS).map((x) => `player.smart.field.${x}`),
+    ...SMART_SORTS.map((x) => `player.smart.sort.${x}`),
+    ...['contains', 'notContains', 'atLeast', 'atMost', 'within', 'notWithin', 'is', 'isNot'].map((x) => `player.smart.op.${x}`),
+    ...['auto', 'manual', 'upload', 'before-restore'].map((x) => `player.backup.kind.${x}`),
+    ...['EMPTY_FOLDER', 'FILES_MISSING'].map((x) => `player.admin.scan_${x}`),
     ...['off', 'all', 'one'].map((x) => `player.controls.repeat_${x}`),
     ...['file', 'embedded', 'lrclib'].map((x) => `player.lyrics.src.${x}`),
     ...['queue', 'lyrics', 'info'].map((x) => `player.panel.${x}`),

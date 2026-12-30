@@ -2,7 +2,8 @@
 //
 // The desktop app binds Gharmonize to 127.0.0.1, so phones cannot reach it.
 // Instead of exposing the whole downloader to the network, this listener on
-// all interfaces serves ONLY the player page, its assets and /api/player.
+// all interfaces serves ONLY the player page, its assets, /api/player and the
+// Subsonic API (/rest).
 // The player's own network gate still applies (home network always, external
 // clients only with the "allow external connections" consent).
 
@@ -54,7 +55,7 @@ function originCheck(req, res, next) {
   return res.status(403).json({ error: { code: 'CROSS_SITE_REQUEST_BLOCKED', message: 'Invalid request origin' } })
 }
 
-export function createPlayerApp({ handle, publicDir = DEFAULT_PUBLIC_DIR, via = null, assetLimit = 1200 }) {
+export function createPlayerApp({ handle, rest = null, publicDir = DEFAULT_PUBLIC_DIR, via = null, assetLimit = 1200 }) {
   const app = express()
   app.disable('x-powered-by')
   // Marks every request from this listener (e.g. 'tunnel') for the network gate.
@@ -63,6 +64,7 @@ export function createPlayerApp({ handle, publicDir = DEFAULT_PUBLIC_DIR, via = 
   app.set('trust proxy', 'loopback')
   app.use(securityHeaders)
   app.use('/api/player', express.json({ limit: '1mb' }), originCheck, (req, res, next) => handle(req, res, next))
+  if (rest) app.use('/rest', rest)
   // Bound disk-backed asset requests separately from streaming/API traffic.
   app.use(rateLimit(assetLimit, 60_000))
   app.get('/', (_req, res) => res.redirect(302, '/player/'))
@@ -79,7 +81,7 @@ export function createPlayerApp({ handle, publicDir = DEFAULT_PUBLIC_DIR, via = 
 }
 
 // Starts / stops / re-binds the listener to follow the settings.
-export function createPlayerListener({ handle, publicDir = DEFAULT_PUBLIC_DIR, logger = console, getConfig = () => getPlayerListenConfig(), via = null, label = 'player only' }) {
+export function createPlayerListener({ handle, rest = null, publicDir = DEFAULT_PUBLIC_DIR, logger = console, getConfig = () => getPlayerListenConfig(), via = null, label = 'player only' }) {
   let server = null
   let bound = null
   let lastError = null
@@ -99,7 +101,7 @@ export function createPlayerListener({ handle, publicDir = DEFAULT_PUBLIC_DIR, l
 
   function open(cfg) {
     return new Promise((resolve) => {
-      const app = createPlayerApp({ handle, publicDir, via })
+      const app = createPlayerApp({ handle, rest, publicDir, via })
       const srv = http.createServer(app)
       srv.keepAliveTimeout = 65_000
       srv.once('error', (error) => {

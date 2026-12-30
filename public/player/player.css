@@ -3730,6 +3730,17 @@ section.panel-card div {
   padding-left: 20px;
 }
 
+/* Shown as dots without being a password field (see scrobble.js). */
+.input--secret:not(:placeholder-shown) {
+  -webkit-text-security: disc;
+}
+
+.setting .stack--narrow {
+  flex: 0 0 auto;
+  max-width: 100%;
+  width: 280px;
+}
+
 .cmd {
   align-items: center;
   background: var(--surface-1);
@@ -9079,4 +9090,113 @@ body.np-open .mobile-nav,body.np-open .playerbar {
 
 .np-full.is-wide .np-sheet__body .lyrics__line.is-active {
   color: color-mix(in srgb,var(--accent) 56%,#fff);
+}
+
+.smart-rules {
+  display: grid;
+  gap: 8px;
+}
+
+.smart-rule {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0,1.2fr) minmax(0,1.1fr) minmax(0,1.3fr) auto;
+}
+
+.smart-rule .select,.smart-rules+div,.smart-foot .select {
+  min-width: 0;
+  width: 100%;
+}
+
+.smart-rule__value {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.smart-foot {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0,1fr) auto;
+}
+
+.smart-result {
+  background: var(--surface-2);
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  margin: 0;
+  min-height: 40px;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+}
+
+@media (max-width:600px) {
+  .smart-rule {
+    background: var(--surface-2);
+    border-radius: 10px;
+    grid-template-columns: minmax(0,1fr) auto;
+    padding: 10px;
+  }
+
+  .smart-rule>.icon-btn {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .smart-rule>.select:nth-child(2),.smart-rule__value {
+    grid-column: 1/-1;
+  }
+
+  .smart-rule__value:empty {
+    display: none;
+  }
+}
+
+.cast-list {
+  display: grid;
+  gap: 6px;
+}
+
+.cast-row {
+  align-items: center;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  text-align: start;
+}
+
+.cast-row:hover {
+  background: var(--hover-strong);
+}
+
+.cast-row.is-active {
+  border-color: var(--accent);
+}
+
+.cast-row.is-busy {
+  opacity: .6;
+}
+
+.cast-row__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cast-list__wait {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
 }

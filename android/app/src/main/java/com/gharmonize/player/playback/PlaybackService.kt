@@ -85,9 +85,12 @@ class PlaybackService : MediaLibraryService() {
   private var outgoing: Deck? = null
   private var claimFocus = false
   private var skipFade = false
+  /** Lowered by the sleep timer just before it stops the music. */
+  private var sleepVolume = 1f
   private val handler = android.os.Handler(android.os.Looper.getMainLooper())
   private val crossfadeTick = object : Runnable {
     override fun run() {
+      sleepStep()
       try {
         crossfadeStep()
       } catch (error: RuntimeException) {
@@ -97,8 +100,25 @@ class PlaybackService : MediaLibraryService() {
       }
       (application as App).usbAudio.updateMeter()
       mainPlayer?.let { if (it.isPlaying && SystemClock.elapsedRealtime() - lastQueueSave > 10_000) saveQueue(it) }
-      handler.postDelayed(this, if (incoming != null || outgoing != null) 50L else 250L)
+      handler.postDelayed(this, if (incoming != null || outgoing != null || sleepVolume < 1f) 50L else 250L)
     }
+  }
+
+  private fun sleepStep() {
+    val p = mainPlayer ?: return
+    val step = sleep.step(p.playWhenReady)
+    if (step.stop) p.pause()
+    // Bit-perfect output has no volume to turn down: it just stops.
+    val volume = if (AudioEq.bypass) 1f else step.volume
+    if (volume == sleepVolume) return
+    sleepVolume = volume
+    if (outgoing == null) p.volume = volume
+  }
+
+  /** The player itself stops exactly at the end of the song. */
+  private fun applySleep() {
+    if (sleep.endOfSong && incoming != null) cancelCrossfade()
+    mainPlayer?.pauseAtEndOfMediaItems = sleep.endOfSong
   }
 
   private fun crossfadeStep() {
@@ -111,8 +131,8 @@ class PlaybackService : MediaLibraryService() {
       val remaining = (old.duration - old.currentPosition).coerceAtLeast(0)
       val elapsed = p.currentPosition.coerceAtLeast(0)
       val x = (elapsed.toFloat() / (elapsed + remaining).coerceAtLeast(1)).coerceIn(0f, 1f)
-      old.volume = kotlin.math.cos(x * Math.PI / 2).toFloat()
-      p.volume = kotlin.math.sin(x * Math.PI / 2).toFloat()
+      old.volume = kotlin.math.cos(x * Math.PI / 2).toFloat() * sleepVolume
+      p.volume = kotlin.math.sin(x * Math.PI / 2).toFloat() * sleepVolume
       return
     }
     incoming?.let { deck ->
@@ -126,7 +146,7 @@ class PlaybackService : MediaLibraryService() {
       return
     }
     val seconds = (application as App).prefs.crossfadeSeconds
-    if (skipFade || seconds <= 0 || !p.isPlaying || p.repeatMode == Player.REPEAT_MODE_ONE) return
+    if (skipFade || sleep.endOfSong || seconds <= 0 || !p.isPlaying || p.repeatMode == Player.REPEAT_MODE_ONE) return
     val duration = p.duration
     if (duration == C.TIME_UNSET || duration < (seconds * 2 + 5) * 1000L) return
     val remaining = duration - p.currentPosition
@@ -197,7 +217,7 @@ class PlaybackService : MediaLibraryService() {
     outgoing = null
     extra.forEach { runCatching { it.player.release() } }
     takeFocus()
-    mainPlayer?.volume = 1f
+    mainPlayer?.volume = sleepVolume
   }
 
   private fun songStarted(player: Player, completed: Boolean) {
@@ -320,6 +340,7 @@ class PlaybackService : MediaLibraryService() {
     session = null
     scope.cancel()
     if (running === this) running = null
+    sleep.set(SleepTimer.OFF)
     super.onDestroy()
   }
 
@@ -330,6 +351,10 @@ class PlaybackService : MediaLibraryService() {
       if (playWhenReady && player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
       // Paused by the user (or focus loss) during a fade: the other song stops too.
       if (!playWhenReady) cancelCrossfade()
+      if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+        sleep.set(SleepTimer.OFF)
+        applySleep()
+      }
     }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -387,8 +412,8 @@ class PlaybackService : MediaLibraryService() {
       (application as App).servers.invalidate()
       val pos = player.currentPosition
       player.prepare()
+      // Loads again; a paused song stays paused.
       player.seekTo(pos)
-      player.play()
     }
   }
 
@@ -485,6 +510,13 @@ class PlaybackService : MediaLibraryService() {
   companion object {
     @android.annotation.SuppressLint("StaticFieldLeak") // cleared in onDestroy
     private var running: PlaybackService? = null
+
+    val sleep = SleepTimer()
+
+    fun setSleep(choice: Int) {
+      sleep.set(if (running == null) SleepTimer.OFF else choice)
+      running?.applySleep()
+    }
 
     /** True when "next" is taken care of: similar songs follow the last one. */
     fun continueQueue(): Boolean = running?.continueNow() == true

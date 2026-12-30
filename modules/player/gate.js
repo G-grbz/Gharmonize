@@ -94,6 +94,7 @@ function sendDisabled(res) {
 export function createPlayerGate({ loadService = () => import('./service.js'), logger = console } = {}) {
   let service = null
   let starting = null
+  let stopping = null
   let generation = 0
 
   async function ensureStarted() {
@@ -101,8 +102,10 @@ export function createPlayerGate({ loadService = () => import('./service.js'), l
     if (!starting) {
       const myGeneration = generation
       starting = (async () => {
+        // Never open the database while the previous instance is closing it.
+        if (stopping) await stopping
         const mod = await loadService()
-        const instance = await mod.startPlayerService()
+        const instance = await mod.startPlayerService({ restart })
         if (myGeneration !== generation || !isPlayerEnabled()) {
           // Disabled while starting: do not leave anything running.
           await instance.stop().catch(() => {})
@@ -121,9 +124,18 @@ export function createPlayerGate({ loadService = () => import('./service.js'), l
     const current = service
     service = null
     if (current) {
-      await current.stop().catch((error) => logger.warn?.('⚠️ Gharmonize Player stop failed:', error?.message || error))
+      const closing = current.stop().catch((error) => logger.warn?.('⚠️ Gharmonize Player stop failed:', error?.message || error))
+      stopping = closing
+      await closing
+      if (stopping === closing) stopping = null
       logger.log?.('🎧 Gharmonize Player stopped')
     }
+  }
+
+  // Used by the service itself, to open a restored backup.
+  async function restart() {
+    await stop()
+    await sync()
   }
 
   async function sync() {
@@ -136,9 +148,9 @@ export function createPlayerGate({ loadService = () => import('./service.js'), l
     }
   }
 
-  async function middleware(req, res, next) {
+  const handler = (part) => async (req, res, next) => {
     if (!isPlayerEnabled()) {
-      if (req.path === '/status') {
+      if (part === 'router' && req.path === '/status') {
         res.set('Cache-Control', 'no-store')
         return res.json({ enabled: false, name: 'Gharmonize Player' })
       }
@@ -147,7 +159,7 @@ export function createPlayerGate({ loadService = () => import('./service.js'), l
     try {
       const active = await ensureStarted()
       if (!active) return sendDisabled(res)
-      return active.router(req, res, next)
+      return active[part](req, res, next)
     } catch (error) {
       logger.error?.('❌ Gharmonize Player unavailable:', error?.message || error)
       res.set('Cache-Control', 'no-store')
@@ -163,5 +175,5 @@ export function createPlayerGate({ loadService = () => import('./service.js'), l
     }
   }
 
-  return { middleware, sync, stop, refreshNetwork, isRunning: () => Boolean(service), getService: () => service }
+  return { middleware: handler('router'), rest: handler('rest'), sync, stop, refreshNetwork, isRunning: () => Boolean(service), getService: () => service }
 }

@@ -2,7 +2,7 @@ import { metadataSourceKey } from './sourceKey.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
-import { transaction } from './db.js'
+import { transaction, getSetting, setSetting } from './db.js'
 import { createArtistCredits, NOT_LINKED_ARTIST_SQL } from './artistCredits.js'
 import { labelFromCopyright } from './namesakes.js'
 
@@ -162,6 +162,7 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
   let running = null
   let abort = null
   const pending = new Set()
+  const confirmed = new Set()
 
   function idleStatus() {
     return { running: false, libraryId: null, libraryName: null, phase: 'idle', scanned: 0, added: 0, updated: 0, removed: 0, unchanged: 0, errors: 0, startedAt: null, finishedAt: null, queue: [] }
@@ -247,7 +248,23 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
     return id
   }
 
-  async function scanLibrary(library, signal) {
+  // Removing a song from the index also removes it from playlists, likes and
+  // history. An empty folder is far more often a drive that is not mounted,
+  // and right after a restored backup the music may be somewhere else, so the
+  // index is kept until the songs are back or someone scans that library.
+  function doubtfulLoss(library, known, missing, found) {
+    if (!missing) return null
+    if (!found) return 'EMPTY_FOLDER'
+    const guarded = (getSetting(db, 'scan_guard', []) || []).includes(library.id)
+    return guarded && missing > known / 2 ? 'FILES_MISSING' : null
+  }
+
+  function releaseGuard(libraryId) {
+    const guarded = getSetting(db, 'scan_guard', null)
+    if (guarded?.includes(libraryId)) setSetting(db, 'scan_guard', guarded.filter((id) => id !== libraryId))
+  }
+
+  async function scanLibrary(library, signal, { confirmed: accepted = false } = {}) {
     const root = library.path
     status.libraryId = library.id
     status.libraryName = library.name
@@ -268,9 +285,11 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
     const seen = new Set()
     const toParse = []
     const cutoff = now() - STABILITY_WINDOW_MS
+    let found = 0
 
     for await (const rel of walkAudioFiles(root, { signal })) {
       if (signal.aborted) break
+      found += 1
       let st
       try { st = await fs.promises.stat(path.join(root, rel)) } catch { continue }
       const prev = existing.get(rel)
@@ -328,9 +347,12 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
 
     status.phase = 'cleanup'
     const removedIds = []
+    const doubt = accepted ? null : doubtfulLoss(library, existing.size, existing.size - seen.size, found)
+    if (doubt) logger.warn?.(`⚠️ [player] ${existing.size - seen.size} songs of "${library.name}" are not in its folder, index kept: ${root}`)
+    else releaseGuard(library.id)
     transaction(db, () => {
       for (const [rel, row] of existing) {
-        if (seen.has(rel)) continue
+        if (doubt || seen.has(rel)) continue
         stmt.deleteFts.run(row.id)
         stmt.deleteTrack.run(row.id)
         removedIds.push(row.id)
@@ -339,7 +361,7 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
       stmt.orphanAlbums.run()
       stmt.orphanArtists.run()
       stmt.orphanFavorites.run()
-      stmt.libraryResult.run(now(), 'ok', null, library.id, library.id)
+      stmt.libraryResult.run(now(), doubt ? 'offline' : 'ok', doubt, library.id, library.id)
     })
     // "A & B" splits only when both are artists of their own; songs scanned
     // before the solo songs of their artists are split now, so the result
@@ -369,7 +391,7 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
           if (controller.signal.aborted) break
           status.queue = [...pending]
           try {
-            await scanLibrary(library, controller.signal)
+            await scanLibrary(library, controller.signal, { confirmed: confirmed.delete(library.id) })
           } catch (error) {
             status.errors += 1
             stmt.libraryResult.run(now(), 'error', String(error?.message || error), library.id, library.id)
@@ -434,7 +456,10 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
     return result
   }
 
-  function requestScan(libraryId = 'all') {
+  // confirmed: a person asked to scan this one library, so songs that are
+  // gone may leave the index whatever it looks like.
+  function requestScan(libraryId = 'all', { confirmed: accepted = false } = {}) {
+    if (accepted && libraryId !== 'all') confirmed.add(Number(libraryId))
     pending.add(libraryId === 'all' ? 'all' : Number(libraryId))
     if (!running) running = runQueue()
     return running
@@ -442,6 +467,7 @@ export function createScanner(db, { parseFile = defaultParseFile, now = () => Da
 
   async function stop() {
     pending.clear()
+    confirmed.clear()
     abort?.abort()
     if (running) await running.catch(() => {})
   }

@@ -460,8 +460,8 @@ private fun TvHome(nav: TvNav) {
       })
     }
     onlineMixes.forEach { s -> add(TvHomeRow("d-${s.optString("id")}", TvHomeRows.onlineGroup(s), discoverTitle(s)) { TvDiscoverShelf(nav, s) }) }
-    val own = playlists.value.orEmpty().filter { it.editable }
-    val shared = playlists.value.orEmpty().filterNot { it.editable }
+    val own = playlists.value.orEmpty().filter { it.own }
+    val shared = playlists.value.orEmpty().filterNot { it.own }
     val ownTitle = stringResource(R.string.home_your_playlists)
     if (own.isNotEmpty()) add(TvHomeRow("playlists", "playlists", ownTitle) {
       TvRow(ownTitle, own) { _, p -> TvCard(p.name, p.owner, if (p.trackCount > 0) p.artwork else null, placeholder = FluentIcons.Playlist) { nav.go(TvRoute.Playlist(p.id)) } }
@@ -877,10 +877,35 @@ private fun TvControls(nav: TvNav, playFocus: FocusRequester, seeker: TvSeeker, 
     Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
       TvSeekButton(-1, seeker, compact)
       TvSeekButton(1, seeker, compact)
+      TvSleepButton(compact)
       if (!compact) Spacer(Modifier.width(4.dp))
-      TvButton(stringResource(if (nav.lyrics) R.string.tv_lyrics_hide else R.string.lyrics), FluentIcons.QueueMusic, primary = nav.lyrics, modifier = Modifier.focusRequester(lyricsFocus)) { nav.toggleLyrics() }
+      TvButton(stringResource(R.string.tv_lyrics), FluentIcons.QueueMusic, primary = nav.lyrics, modifier = Modifier.focusRequester(lyricsFocus)) { nav.toggleLyrics() }
     }
+    TvSleepStatus()
   }
+}
+
+/** Each press goes on to the next sleep time; after the last one it is off. */
+@Composable
+private fun TvSleepButton(compact: Boolean) {
+  val sleep by com.gharmonize.player.playback.PlaybackService.sleep.state.collectAsState()
+  TvIconButton(FluentIcons.Clock, stringResource(R.string.sleep_timer), active = sleep.choice != 0, compact = compact) {
+    com.gharmonize.player.playback.PlaybackService.setSleep(com.gharmonize.player.playback.SleepTimer.after(sleep.choice))
+  }
+}
+
+/** Says when the music stops; nothing while the sleep timer is off. */
+@Composable
+private fun TvSleepStatus() {
+  val timer = com.gharmonize.player.playback.PlaybackService.sleep
+  val sleep by timer.state.collectAsState()
+  if (sleep.choice == 0) return
+  var left by remember { mutableStateOf(0) }
+  LaunchedEffect(sleep) { while (sleep.until > 0) { left = timer.minutesLeft(); delay(1000) } }
+  Text(
+    if (sleep.until > 0) stringResource(R.string.sleep_left, if (left > 0) minOf(left, sleep.choice) else sleep.choice) else stringResource(R.string.sleep_end_of_song_on),
+    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+  )
 }
 
 // ---- settings -----------------------------------------------------------------------------

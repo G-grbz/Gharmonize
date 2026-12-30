@@ -14,12 +14,16 @@ import { DiscoveryError, normalizeLang } from './discovery.js'
 import { ArtistSplitError } from './artistSplit.js'
 import { FollowError } from './follows.js'
 import { HealthError } from './health.js'
+import { BackupError } from './backup.js'
+import { ScrobbleError } from './scrobble.js'
+import { CastError } from './cast/index.js'
+import { SubsonicError } from './subsonic.js'
 import { SearchHistoryError } from './searchHistory.js'
 import { getInstallId } from './db.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 let cachedVersion = null
-function appVersion() {
+export function appVersion() {
   if (cachedVersion) return cachedVersion
   try { cachedVersion = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')).version } catch { cachedVersion = '0.0.0' }
   return cachedVersion
@@ -32,7 +36,7 @@ async function defaultAdminBridge() {
   return { getSession: mod.getAdminSessionFromRequest, verifyPassword: mod.verifyAdminPassword }
 }
 
-const KNOWN_ERRORS = [PlayerAuthError, LibraryError, CatalogError, BridgeError, OnlineError, DiscoveryError, ArtistSplitError, FollowError, HealthError, SearchHistoryError]
+const KNOWN_ERRORS = [PlayerAuthError, LibraryError, CatalogError, BridgeError, OnlineError, DiscoveryError, ArtistSplitError, FollowError, HealthError, BackupError, ScrobbleError, CastError, SubsonicError, SearchHistoryError]
 
 function sendError(res, status, code, message) {
   res.set('Cache-Control', 'no-store')
@@ -64,7 +68,7 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
   // Media requests (seek/range, cover grids) are frequent; API calls are not.
   const mediaLimiter = rateLimit(3000, 60_000)
   const apiLimiter = rateLimit(1200, 60_000)
-  router.use((req, res, next) => (/^\/(stream|artwork)\//.test(req.path) ? mediaLimiter : apiLimiter)(req, res, next))
+  router.use((req, res, next) => (/^\/(stream|artwork|cast\/(media|art))\//.test(req.path) ? mediaLimiter : apiLimiter)(req, res, next))
 
   // Identity: a player account (session cookie or Bearer device token), and
   // independently whether the request carries a Gharmonize admin session.
@@ -119,6 +123,7 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
       network: req.playerNetwork,
       remoteAccess: getMode(),
       user: req.playerUser,
+      ...(req.playerUser ? { cast: Boolean(config.castEnabled) } : {}),
       gharmonizeAdmin: req.gharmonizeAdmin
     })
   })
@@ -169,6 +174,11 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
     const issued = auth.redeemPairingCode(code, { name: deviceName, platform, ip: req.ip })
     res.json({ user: issued.user, token: issued.token, tokenId: issued.id, serverName: getConfig().serverName })
   })
+
+  // ---- songs for a speaker or TV ----------------------------------------------
+  // Such a device cannot sign in: the address carries the key of its session.
+  router.get('/cast/media/:token/:file', (req, res) => ctx.cast.serveMedia(req, res))
+  router.get('/cast/art/:token/:file', (req, res) => ctx.cast.serveArt(req, res))
 
   // ---- media (authenticated) ------------------------------------------------
 
@@ -389,7 +399,7 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
 
   router.post('/history', requireUser, (req, res) => {
     const body = req.body || {}
-    res.json(catalog.recordPlay(uid(req), {
+    res.json(ctx.recordPlay(uid(req), {
       trackId: intParam(body.trackId),
       playedMs: body.playedMs,
       completed: Boolean(body.completed),
@@ -397,6 +407,28 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
       deviceId: req.playerToken?.id || ''
     }))
   })
+  // ---- playing on another device ----------------------------------------------------------
+  router.get('/cast/devices', requireUser, rateLimit(20, 60_000), async (req, res) => res.json({ items: await ctx.cast.listDevices({ fresh: bool(req.query.fresh) }) }))
+  router.get('/cast/session', requireUser, (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    res.json(ctx.cast.session(uid(req), { tracks: req.query.tracks === '1' }))
+  })
+  router.post('/cast/session', requireUser, async (req, res) => res.json(await ctx.cast.start(req, uid(req), req.body || {})))
+  router.patch('/cast/session', requireUser, async (req, res) => res.json(await ctx.cast.command(uid(req), req.body || {})))
+  router.delete('/cast/session', requireUser, async (req, res) => res.json(await ctx.cast.finish(uid(req))))
+
+  // ---- Last.fm / ListenBrainz ----------------------------------------------------------
+  // The password for Subsonic apps (their API itself is under /rest).
+  router.get('/subsonic', requireUser, (req, res) => res.json(ctx.subsonic.status(uid(req))))
+  router.post('/subsonic', requireUser, rateLimit(10, 60_000), (req, res) => { res.set('Cache-Control', 'no-store').json(ctx.subsonic.create(uid(req))) })
+  router.delete('/subsonic', requireUser, (req, res) => res.json(ctx.subsonic.remove(uid(req))))
+
+  router.get('/scrobble', requireUser, (req, res) => res.json(ctx.scrobbler.status(uid(req))))
+  router.put('/scrobble/listenbrainz', requireUser, rateLimit(10, 60_000), async (req, res) => res.json(await ctx.scrobbler.connectListenBrainz(uid(req), req.body?.token)))
+  router.post('/scrobble/lastfm/start', requireUser, rateLimit(10, 60_000), async (req, res) => res.json(await ctx.scrobbler.startLastfm(uid(req))))
+  router.post('/scrobble/lastfm/finish', requireUser, rateLimit(10, 60_000), async (req, res) => res.json(await ctx.scrobbler.finishLastfm(uid(req))))
+  router.delete('/scrobble/:service', requireUser, (req, res) => res.json(ctx.scrobbler.disconnect(uid(req), req.params.service)))
+
   router.get('/history/recent', requireUser, (req, res) => res.json({ items: catalog.recentlyPlayed(uid(req), { limit: req.query.limit }) }))
   router.get('/history/top', requireUser, (req, res) => {
     const days = Math.min(Math.max(Number(req.query.days) || 0, 0), 3650)
@@ -405,6 +437,8 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
 
   router.get('/playlists', requireUser, (req, res) => res.json({ items: catalog.listPlaylists(uid(req)) }))
   router.post('/playlists', requireUser, (req, res) => res.status(201).json(catalog.createPlaylist(uid(req), req.body || {})))
+  // The songs that rules would pick right now (the smart playlist editor).
+  router.post('/playlists/smart/preview', requireUser, rateLimit(240, 60_000), (req, res) => res.json(catalog.previewSmart(uid(req), req.body || {})))
   router.get('/playlists/:id', requireUser, (req, res) => {
     const pl = catalog.getPlaylist(intParam(req.params.id), uid(req))
     // A playlist kept in sync with an online list says where it comes from.
@@ -670,6 +704,7 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
 
   router.get('/me', requireUser, (req, res) => res.json({
     user: req.playerUser,
+    cast: Boolean(getConfig().castEnabled),
     permissions: {
       canDownload: bridge.canDownload(req.playerUser),
       libraries: libraries.list().filter((l) => l.enabled && access.canSeeLibrary(uid(req), l.id)).map((l) => ({ id: l.id, name: l.name, isDefault: l.isDefault }))
@@ -718,8 +753,33 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
   router.post('/admin/health/cover', requireAdmin, rateLimit(60, 60_000), async (req, res) => res.json(await health.fixCover(intParam(req.body?.albumId))))
   router.post('/admin/health/redownload', requireAdmin, rateLimit(60, 60_000), async (req, res) => res.json(await health.redownload(req.playerUser, intParam(req.body?.trackId))))
 
-  router.get('/admin/config', requireAdmin, (_req, res) => res.json({ config: getConfig(), remoteAccess: getMode() }))
+  router.get('/admin/config', requireAdmin, (_req, res) => res.json({ config: getConfig(), remoteAccess: getMode(), lastfm: ctx.scrobbler.lastfmKey() }))
+  router.put('/admin/lastfm', requireAdmin, rateLimit(10, 60_000), async (req, res) => res.json(await ctx.scrobbler.setLastfmKey(req.body || {})))
   router.patch('/admin/config', requireAdmin, (req, res) => res.json({ config: updateConfig(req.body || {}) }))
+
+  // ---- backups of the player data (admin) --------------------------------------------
+  router.get('/admin/backups', requireAdmin, (_req, res) => res.json({ items: ctx.backups.list(), keep: getConfig().backupKeep }))
+  router.post('/admin/backups', requireAdmin, rateLimit(10, 60_000), (_req, res) => res.status(201).json(ctx.backups.create('manual')))
+  // The request body is the backup file itself.
+  router.post('/admin/backups/upload', requireAdmin, rateLimit(10, 60_000), async (req, res) => {
+    if (!req.is('application/octet-stream')) return sendError(res, 415, 'BACKUP_INVALID', 'Send the backup as application/octet-stream.')
+    res.status(201).json(await ctx.backups.receive(req))
+  })
+  router.get('/admin/backups/:name', requireAdmin, rateLimit(30, 60_000), async (req, res) => res.json(await ctx.backups.inspect(req.params.name)))
+  router.get('/admin/backups/:name/file', requireAdmin, (req, res) => {
+    const backup = ctx.backups.resolve(req.params.name)
+    res.set('Cache-Control', 'no-store')
+    res.download(backup.file, backup.name, { dotfiles: 'allow', cacheControl: false }, (err) => {
+      if (err && !res.headersSent) sendError(res, 404, 'BACKUP_NOT_FOUND', 'Backup not found.')
+    })
+  })
+  router.delete('/admin/backups/:name', requireAdmin, (req, res) => { ctx.backups.remove(req.params.name); res.json({ ok: true }) })
+  // Answers first; the player then restarts with the restored data.
+  router.post('/admin/backups/:name/restore', requireAdmin, rateLimit(5, 60_000), async (req, res) => {
+    const summary = await ctx.backups.restore(req.params.name)
+    res.on('close', () => setTimeout(() => ctx.backups.restart(), 100))
+    res.status(202).json({ restarting: true, ...summary })
+  })
 
   router.get('/admin/libraries', requireAdmin, (_req, res) => res.json({ items: libraries.list(), scan: scanner.getStatus() }))
   router.post('/admin/libraries', requireAdmin, (req, res) => {
@@ -750,7 +810,8 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
   })
   router.post('/admin/scan', requireAdmin, (req, res) => {
     const id = intParam(req.body?.libraryId)
-    scanner.requestScan(id || 'all').catch(() => {})
+    // Asked for by a person: also when it looks like the drive is missing.
+    scanner.requestScan(id || 'all', { confirmed: Boolean(id) }).catch(() => {})
     res.status(202).json(scanner.getStatus())
   })
   router.get('/admin/scan', requireAdmin, (_req, res) => res.json(scanner.getStatus()))

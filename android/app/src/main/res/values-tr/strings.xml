@@ -64,6 +64,7 @@
   <string name="kind_album">Albüm</string>
   <string name="kind_artist">Sanatçı</string>
   <string name="kind_playlist">Çalma listesi</string>
+  <string name="kind_smart_playlist">Akıllı liste</string>
   <string name="like">Beğen</string>
   <string name="liked_songs">Beğenilen parçalar</string>
   <string name="lyrics">Şarkı sözleri</string>
@@ -480,7 +481,7 @@
   <string name="tv_themes">Hazır temalar</string>
   <string name="tv_themes_hint">Bu TV’ye özel hazır görünümler. Telefonun renkleri değişmez.</string>
   <string name="tv_account">Hesap</string>
-  <string name="tv_lyrics_hide">Sözleri gizle</string>
+  <string name="tv_lyrics">Sözler</string>
   <string name="tv_preview_tag">Önizleme · 30 sn</string>
   <string name="tv_download_queued_short">Sırada</string>
   <string name="tv_seek_back">10 saniye geri</string>
@@ -589,4 +590,25 @@
   <string name="gaps_picked">%2$d yayından %1$d parça seçili</string>
   <string name="gaps_download">İndir (%1$d)</string>
   <string name="gaps_group_title">%1$s · diskografi</string>
+  <string name="sleep_timer">Uyku zamanlayıcısı</string>
+  <string name="sleep_minutes">%1$d dakika</string>
+  <string name="sleep_end_of_song">Bu şarkının sonunda</string>
+  <string name="sleep_end_of_song_on">Bu şarkının sonunda duracak</string>
+  <string name="sleep_left">%1$d dk kaldı</string>
+  <string name="sleep_off">Kapat</string>
+  <string name="cast_title">Başka cihazda çal</string>
+  <string name="cast_here">Bu telefon</string>
+  <string name="cast_searching">Hoparlör ve TV’ler aranıyor…</string>
+  <string name="cast_none">Cihaz bulunamadı. Cihazın açık ve sunucuyla aynı ev ağında olması gerekir.</string>
+  <string name="cast_hint">Kuyruğu orada sunucu çalar, uygulamayı kapatabilirsin. Ekolayzer ve geçiş efekti orada uygulanmaz.</string>
+  <string name="cast_search">Yeniden ara</string>
+  <string name="cast_ended">%1$s cihazında çalma sona erdi.</string>
+  <string name="cast_home_only">Bu yalnızca ev ağında mümkün.</string>
+  <string name="cast_device_gone">Cihaz bulunamadı. Yeniden ara.</string>
+  <string name="cast_empty">Kuyrukta kitaplığından bir şarkı yok.</string>
+  <string name="cast_no_address">Cihazlar bu sunucuya ulaşamıyor. Ev ağından erişimi aç ya da sunucuya ağ adresiyle bağlan.</string>
+  <string name="cast_failed">Cihaz şarkıyı çalamadı.</string>
+  <string name="cast_lost">%1$s cevap vermiyor. Kuyruk yeniden burada.</string>
+  <string name="cast_no_answer">Cihaz cevap vermiyor. Açık olduğundan emin ol.</string>
+  <string name="cast_connecting">Bağlanıyor…</string>
 </resources>

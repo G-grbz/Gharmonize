@@ -12,6 +12,7 @@ import { saveButton } from '../playlistSave.js'
 import { downloadButton } from '../downloads.js'
 import { discographyCard } from '../discographyWizard.js'
 import { randomIndex } from '../random.js'
+import { smartPlaylistDialog } from '../smartPlaylist.js'
 
 // ---- album ------------------------------------------------------------------
 
@@ -474,7 +475,7 @@ async function playlistView(id) {
     hero({
       art: artwork(src, { alt: pl.name, placeholder: 'list', seed: pl.name, lazy: false }),
       artSrc: src,
-      kind: pl.isPublic ? t('player.playlist.publicKind') : t('player.kind.playlist'),
+      kind: pl.smart ? t('player.smart.kind') : pl.isPublic ? t('player.playlist.publicKind') : t('player.kind.playlist'),
       title: pl.name,
       description: pl.description || null,
       meta: [pl.owner?.displayName, plural(pl.trackCount, 'player.count.track', 'player.count.tracks'), pl.duration ? fmtLong(pl.duration) : null]
@@ -490,15 +491,20 @@ async function playlistView(id) {
   const paintList = () => {
     clear(listHolder)
     if (pl.tracks.length) listHolder.append(trackList(pl.tracks, { context, playlist: pl, onChanged: reload }))
-    else listHolder.append(emptyState('list', t('player.playlist.emptyTitle'), pl.editable ? t('player.playlist.emptyText') : ''))
+    else listHolder.append(emptyState('list', t('player.playlist.emptyTitle'), pl.editable ? t('player.playlist.emptyText') : pl.smart ? t('player.smart.none') : ''))
   }
   const extra = [selectButton(() => listHolder.querySelector('.tracklist'))]
-  if (!pl.editable && pl.tracks.length) extra.push(saveButton(() => ({ name: pl.name, trackIds: pl.tracks.map((tr) => tr.id), count: pl.tracks.length }), { cls: 'icon-btn--lg', size: 24 }))
-  if (pl.editable) {
-    extra.push(iconButton('edit', t('player.playlist.edit'), async () => { const up = await editPlaylist(pl); if (up) window.dispatchEvent(new HashChangeEvent('hashchange')) }, { cls: 'icon-btn--lg', size: 24 }))
+  const own = pl.editable || pl.owned
+  if (!own && pl.tracks.length) extra.push(saveButton(() => ({ name: pl.name, trackIds: pl.tracks.map((tr) => tr.id), count: pl.tracks.length }), { cls: 'icon-btn--lg', size: 24 }))
+  if (own) {
+    extra.push(iconButton('edit', t(pl.smart ? 'player.smart.edit' : 'player.playlist.edit'), async () => { const up = await (pl.smart ? smartPlaylistDialog(pl) : editPlaylist(pl)); if (up) window.dispatchEvent(new HashChangeEvent('hashchange')) }, { cls: 'icon-btn--lg', size: 24 }))
     extra.push(iconButton('more', t('player.common.more'), (e) => contextMenu([
       { label: t('player.menu.addToQueue'), icon: 'queue', run: () => queueCollection('playlist', id, 'add') },
       { label: pl.isPublic ? t('player.playlist.makePrivate') : t('player.playlist.makePublic'), icon: pl.isPublic ? 'lock' : 'users', run: async () => { try { await patch(`/playlists/${id}`, { isPublic: !pl.isPublic }); await refreshPlaylists(); window.dispatchEvent(new HashChangeEvent('hashchange')) } catch (error) { toastError(error) } } },
+      pl.smart && { label: t('player.smart.freeze'), icon: 'lock', run: async () => {
+        if (!await confirmDialog({ title: t('player.smart.freeze'), message: t('player.smart.freezeConfirm', { name: pl.name }) })) return
+        try { await patch(`/playlists/${id}`, { rules: null }); await refreshPlaylists(); window.dispatchEvent(new HashChangeEvent('hashchange')) } catch (error) { toastError(error) }
+      } },
       'sep',
       { label: t('player.playlist.delete'), icon: 'trash', danger: true, run: async () => {
         if (!await confirmDialog({ title: t('player.playlist.delete'), message: t('player.playlist.deleteConfirm', { name: pl.name }), confirmLabel: t('player.common.delete'), danger: true })) return

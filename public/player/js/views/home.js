@@ -204,7 +204,7 @@ export async function render() {
         h('div', { class: 'shelf__head' }, h('h2', { class: 'shelf__title', text: t('player.home.genres') })),
         h('div', { class: 'tile-grid' }, genres.items.map((g) => genreTile(g)))))
     }
-    const shared = (app.playlists || []).filter((p) => !p.editable)
+    const shared = (app.playlists || []).filter((p) => !p.editable && !p.owned)
     if (shared.length) tail.append(shelf({ title: t('player.home.sharedPlaylists'), items: shared, render: playlistCard, cls: 'lib-only' }))
     if (!stats.tracks && !discoveryOn) fresh.append(emptyState('music', t('player.home.nothingTitle'), t('player.home.nothingText')))
 

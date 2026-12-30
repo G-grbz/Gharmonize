@@ -203,7 +203,7 @@ fun PlaylistScreen(state: AppState, id: Long) {
     data.error?.let { e -> item { ErrorBox(state.errorText(e)) { data.reload() } } }
     if (pl == null) { if (data.loading) item { Loading() }; return@LazyColumn }
     item {
-      HeaderBlock(if (pl.trackCount > 0) pl.artwork else null, stringResource(R.string.kind_playlist), pl.name,
+      HeaderBlock(if (pl.trackCount > 0) pl.artwork else null, stringResource(if (pl.smart) R.string.kind_smart_playlist else R.string.kind_playlist), pl.name,
         listOfNotNull(pl.owner.ifBlank { null }, stringResource(R.string.count_songs, pl.trackCount), fmtTime(pl.duration)).joinToString(" · ")) {
         PlayShuffle(state, pl.tracks)
         SavePlaylistButton(state, pl.tracks.map { it.id }, pl.name)

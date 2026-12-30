@@ -14,7 +14,7 @@ export class ApiError extends Error {
 let onUnauthorized = null
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn }
 
-export async function api(path, { method = 'GET', body, signal, query } = {}) {
+export async function api(path, { method = 'GET', body, file, signal, query } = {}) {
   let url = BASE + path
   if (query) {
     const params = new URLSearchParams()
@@ -26,6 +26,9 @@ export async function api(path, { method = 'GET', body, signal, query } = {}) {
   if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(body)
+  } else if (file) {
+    init.headers['Content-Type'] = 'application/octet-stream'
+    init.body = file
   }
   let res
   try {

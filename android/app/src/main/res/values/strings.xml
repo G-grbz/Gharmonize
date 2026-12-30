@@ -64,6 +64,7 @@
   <string name="kind_album">Album</string>
   <string name="kind_artist">Artist</string>
   <string name="kind_playlist">Playlist</string>
+  <string name="kind_smart_playlist">Smart playlist</string>
   <string name="like">Like</string>
   <string name="liked_songs">Liked Tracks</string>
   <string name="lyrics">Lyrics</string>
@@ -480,7 +481,7 @@
   <string name="tv_themes">Themes</string>
   <string name="tv_themes_hint">Ready-made looks for this TV. The phone keeps its own colours.</string>
   <string name="tv_account">Account</string>
-  <string name="tv_lyrics_hide">Hide lyrics</string>
+  <string name="tv_lyrics">Lyrics</string>
   <string name="tv_preview_tag">Preview · 30 s</string>
   <string name="tv_download_queued_short">Queued</string>
   <string name="tv_seek_back">Back 10 seconds</string>
@@ -589,4 +590,25 @@
   <string name="gaps_picked">%1$d tracks from %2$d releases selected</string>
   <string name="gaps_download">Download (%1$d)</string>
   <string name="gaps_group_title">%1$s · discography</string>
+  <string name="sleep_timer">Sleep timer</string>
+  <string name="sleep_minutes">%1$d minutes</string>
+  <string name="sleep_end_of_song">End of this song</string>
+  <string name="sleep_end_of_song_on">Stops at the end of this song</string>
+  <string name="sleep_left">%1$d min left</string>
+  <string name="sleep_off">Turn off</string>
+  <string name="cast_title">Play on another device</string>
+  <string name="cast_here">This phone</string>
+  <string name="cast_searching">Looking for speakers and TVs…</string>
+  <string name="cast_none">No device was found. It has to be switched on and in the same home network as the server.</string>
+  <string name="cast_hint">The server plays the queue there; you can close the app. Equalizer and crossfade do not apply.</string>
+  <string name="cast_search">Search again</string>
+  <string name="cast_ended">Playing on %1$s has ended.</string>
+  <string name="cast_home_only">This is only possible in the home network.</string>
+  <string name="cast_device_gone">The device was not found. Search again.</string>
+  <string name="cast_empty">There is no song of your library in the queue.</string>
+  <string name="cast_no_address">Devices cannot reach this server. Switch on access from the home network, or connect with the server’s network address.</string>
+  <string name="cast_failed">The device could not play the song.</string>
+  <string name="cast_lost">%1$s does not answer. The queue is here again.</string>
+  <string name="cast_no_answer">The device does not answer. Check that it is switched on.</string>
+  <string name="cast_connecting">Connecting…</string>
 </resources>

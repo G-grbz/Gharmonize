@@ -1,4 +1,8 @@
-import { openPlayerDatabase, getSetting, setSetting } from './db.js'
+import { getSetting, setSetting } from './db.js'
+import { openRestoredDatabase, createBackups } from './backup.js'
+import { createScrobbler } from './scrobble.js'
+import { createCastService } from './cast/index.js'
+import { createSubsonicAccounts, createSubsonicRouter } from './subsonic.js'
 import { resolvePlayerDataDir, resolvePlayerCacheDir, resolveDefaultLibraryDir, ensurePrivateDir } from './paths.js'
 import { createAuthStore } from './auth.js'
 import { createLibraryStore } from './libraries.js'
@@ -10,7 +14,7 @@ import { createBiography } from './biography.js'
 import { createStreamService } from './stream.js'
 import { createWaveformService } from './waveform.js'
 import { createLyricsService } from './lyrics.js'
-import { createPlayerRouter } from './router.js'
+import { createPlayerRouter, appVersion } from './router.js'
 import { createLibraryMatcher } from './matching.js'
 import { createOnlineSearch } from './online.js'
 import { createDownloadBridge } from './bridge.js'
@@ -59,6 +63,16 @@ export const DEFAULT_CONFIG = Object.freeze({
   providersRev: PROVIDERS_REV,
   // Online recommendation shelves
   discoveryEnabled: true,
+  // Daily copies of the player database to keep; 0 = no automatic backups.
+  backupKeep: 7,
+  // Users may connect Last.fm / ListenBrainz.
+  scrobblingEnabled: false,
+  // Playing on speakers and TVs of the home network (DLNA, Chromecast).
+  castEnabled: false,
+  // Devices that are not found by themselves (Docker, another network).
+  castAddresses: [],
+  // Subsonic apps may play from this server (/rest).
+  subsonicEnabled: false,
   // Extra addresses (reverse proxy, tunnel, Tailscale on a Docker host…)
   // offered when pairing phones.
   publicUrls: []
@@ -101,6 +115,17 @@ export function normalizeConfig(input = {}, base = DEFAULT_CONFIG) {
     const n = Math.floor(Number(input.maxQueuedPerUser))
     out.maxQueuedPerUser = Number.isFinite(n) ? Math.min(Math.max(n, 1), 1000) : base.maxQueuedPerUser
   }
+  if (input.backupKeep !== undefined) {
+    const n = Math.floor(Number(input.backupKeep))
+    out.backupKeep = Number.isFinite(n) ? Math.min(Math.max(n, 0), 60) : base.backupKeep
+  }
+  if (input.scrobblingEnabled !== undefined) out.scrobblingEnabled = Boolean(input.scrobblingEnabled)
+  if (input.castEnabled !== undefined) out.castEnabled = Boolean(input.castEnabled)
+  if (input.subsonicEnabled !== undefined) out.subsonicEnabled = Boolean(input.subsonicEnabled)
+  if (input.castAddresses !== undefined) {
+    const list = Array.isArray(input.castAddresses) ? input.castAddresses : String(input.castAddresses || '').split(/[\s,]+/)
+    out.castAddresses = [...new Set(list.map((x) => String(x).trim().toLowerCase()).filter((x) => /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(x)))].slice(0, 20)
+  }
   if (input.discoveryEnabled !== undefined) out.discoveryEnabled = Boolean(input.discoveryEnabled)
   if (input.publicUrls !== undefined) {
     const list = Array.isArray(input.publicUrls) ? input.publicUrls : String(input.publicUrls || '').split(/[\s,]+/)
@@ -113,10 +138,10 @@ export function normalizeConfig(input = {}, base = DEFAULT_CONFIG) {
   return out
 }
 
-export async function startPlayerService({ env = process.env, logger = console, dataDir = null, cacheDir = null, defaultLibraryDir = null, initialScanDelayMs = 5000, core = null, onlineOptions = {}, bridgePollMs = 2000, discoverySources = null, discoveryOptions = {}, listenerOptions = {}, tailscaleProbe = null, networkOptions = {}, routerOptions = {}, tunnelOptions = {}, appUpdateOptions = {}, healthOptions = {} } = {}) {
-  const resolvedDataDir = dataDir || resolvePlayerDataDir(env)
+export async function startPlayerService({ env = process.env, logger = console, dataDir = null, cacheDir = null, defaultLibraryDir = null, initialScanDelayMs = 5000, core = null, onlineOptions = {}, bridgePollMs = 2000, discoverySources = null, discoveryOptions = {}, listenerOptions = {}, tailscaleProbe = null, networkOptions = {}, routerOptions = {}, tunnelOptions = {}, appUpdateOptions = {}, healthOptions = {}, restart = null, backupDelayMs = 5 * 60_000, scrobbleOptions = {}, castOptions = {} } = {}) {
+  const resolvedDataDir = ensurePrivateDir(dataDir || resolvePlayerDataDir(env))
   const resolvedCacheDir = ensurePrivateDir(cacheDir || resolvePlayerCacheDir(env))
-  const db = await openPlayerDatabase(resolvedDataDir)
+  const db = await openRestoredDatabase(resolvedDataDir, { logger })
   const timers = new Set()
   let stopped = false
 
@@ -126,6 +151,8 @@ export async function startPlayerService({ env = process.env, logger = console, 
     config = normalizeConfig(patch, config)
     setSetting(db, 'config', config)
     reschedule()
+    scrobbler.kick()
+    cast.apply()
     return config
   }
 
@@ -187,7 +214,15 @@ export async function startPlayerService({ env = process.env, logger = console, 
     timers.add(scanTimer)
   }
 
+  const scrobbler = createScrobbler({ db, getConfig, logger, ...scrobbleOptions })
+  scrobbler.kick()
+  const backups = createBackups({ db, dataDir: resolvedDataDir, getConfig, restart, logger })
+  // Failures are logged there; the next round tries again.
+  const backupIfDue = () => { try { backups.runDue() } catch {} }
+  if (backupDelayMs >= 0) later(backupIfDue, backupDelayMs)
+
   const housekeeping = setInterval(() => {
+    backupIfDue()
     // Followed playlists are checked once a day (only when online data is on).
     if (config.discoveryEnabled) follows.syncDue().then(() => releases.checkDue()).catch(() => {})
     try { auth.purgeExpired() } catch {}
@@ -215,11 +250,13 @@ export async function startPlayerService({ env = process.env, logger = console, 
   // ---- network: player-only listener + connection info for pairing ------
   const tailscale = tailscaleProbe || createTailscaleProbe()
   let router = null
-  const listener = createPlayerListener({ handle: (req, res, next) => router(req, res, next), logger, getConfig: () => getPlayerListenConfig(env), ...listenerOptions })
+  let rest = null
+  const listener = createPlayerListener({ handle: (req, res, next) => router(req, res, next), rest: (req, res, next) => rest(req, res, next), logger, getConfig: () => getPlayerListenConfig(env), ...listenerOptions })
   // Cloudflare Tunnel: cloudflared only reaches this 127.0.0.1 listener, whose
   // requests are marked "tunnel" for the network gate.
   const tunnelListener = createPlayerListener({
     handle: (req, res, next) => router(req, res, next),
+    rest: (req, res, next) => rest(req, res, next),
     logger,
     via: 'tunnel',
     label: 'Cloudflare Tunnel origin',
@@ -265,8 +302,20 @@ export async function startPlayerService({ env = process.env, logger = console, 
     timers.add(updateTimer)
   }
   const artistSplit = createArtistSplit(db, { scanner, discovery, logger, onlineEnabled: () => config.discoveryEnabled && config.onlineProviders.includes('deezer'), onChange: () => { artwork.invalidate(); mixes.invalidate() } })
-  const context = { artistSplit, db, auth, access, libraries, catalog, scanner, artwork, stream, waveform, lyrics, matcher, online, bridge, onlineCache, annotator, discovery, biography, follows, releases, health, appUpdate, getConfig, updateConfig, logger, connectInfo, listener, tunnel, tunnelOrigin: tunnelListener, mixes, stats, searchHistory }
+  const recordPlay = (userId, play) => {
+    const result = catalog.recordPlay(userId, play)
+    scrobbler.record(userId, play.trackId, play.playedMs, play.playedAt)
+    return result
+  }
+  const cast = createCastService({
+    getConfig, catalog, stream, artwork, connectInfo, logger,
+    onPlayed: (userId, play) => recordPlay(userId, { ...play, context: 'cast' }),
+    ...castOptions
+  })
+  const subsonic = createSubsonicAccounts({ db, getConfig })
+  const context = { subsonic, backups, scrobbler, recordPlay, cast, artistSplit, db, auth, access, libraries, catalog, scanner, artwork, stream, waveform, lyrics, matcher, online, bridge, onlineCache, annotator, discovery, biography, follows, releases, health, appUpdate, getConfig, updateConfig, logger, connectInfo, listener, tunnel, tunnelOrigin: tunnelListener, mixes, stats, searchHistory }
   router = createPlayerRouter(context, routerOptions)
+  rest = createSubsonicRouter(context, { getMode: routerOptions.getMode, version: appVersion() })
   // Do not block start-up on a cloudflared download.
   await listener.apply()
   await tunnelListener.apply()
@@ -282,6 +331,8 @@ export async function startPlayerService({ env = process.env, logger = console, 
     await tunnelListener.stop()
     await listener.stop()
     await health.stop()
+    await cast.stop()
+    await scrobbler.stop()
     await bridge.stop()
     artistPhotos.stop()
     onlineCache.close()
@@ -291,5 +342,5 @@ export async function startPlayerService({ env = process.env, logger = console, 
     try { db.close() } catch {}
   }
 
-  return { router, stop, context, applyNetworkSettings, dataDir: resolvedDataDir, cacheDir: resolvedCacheDir }
+  return { router, rest, stop, context, applyNetworkSettings, dataDir: resolvedDataDir, cacheDir: resolvedCacheDir }
 }

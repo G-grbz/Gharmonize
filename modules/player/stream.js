@@ -292,6 +292,16 @@ export function createStreamService({ cacheDir, libraries, getCacheLimitBytes = 
     if (!closed) res.end()
   }
 
+  /** Resolves when the converted file is complete (at once for originals). */
+  async function prepare(trackRow, query = {}) {
+    const target = resolveStreamTarget(query, trackRow)
+    const abs = target && libraries.resolveTrackFile(trackRow)
+    if (!abs) return
+    const key = cacheKey(abs, await fs.promises.stat(abs), target)
+    const finalFile = path.join(dir, key + TRANSCODE_FORMATS[target.format].ext)
+    if (!usableCacheFile(finalFile)) await startJob(key, abs, target, finalFile).finished
+  }
+
   async function serveTrack(req, res, trackRow, query = {}) {
     const abs = libraries.resolveTrackFile(trackRow)
     if (!abs) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Track not found.' } })
@@ -387,5 +397,5 @@ export function createStreamService({ cacheDir, libraries, getCacheLimitBytes = 
     await Promise.allSettled([...jobs.values()].map((job) => job.finished))
   }
 
-  return { serveTrack, cleanup, getCacheUsage, clearCache, stop, activeJobs: () => jobs.size }
+  return { serveTrack, prepare, cleanup, getCacheUsage, clearCache, stop, activeJobs: () => jobs.size }
 }

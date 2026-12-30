@@ -455,7 +455,7 @@ fun PlaylistsTab(state: AppState, inSheet: Boolean = false) {
     if (data.loading && data.value == null) item { Loading() }
     items(data.value.orEmpty(), key = { "pl-${it.id}" }) { pl: Playlist ->
       ListRow(icon = { Artwork(if (pl.trackCount > 0) pl.artwork else null, Modifier.size(52.dp), size = 128, placeholder = FluentIcons.QueueMusic) },
-        title = pl.name, subtitle = stringResource(R.string.count_songs, pl.trackCount) + if (!pl.editable) " · ${pl.owner}" else "") {
+        title = pl.name, subtitle = (if (pl.smart) stringResource(R.string.kind_smart_playlist) + " · " else "") + stringResource(R.string.count_songs, pl.trackCount) + if (!pl.own) " · ${pl.owner}" else "") {
         state.navigate(Route.Playlist(pl.id))
       }
     }
