@@ -48,6 +48,18 @@ Library paths refer to folders on the server. In Docker, use a mounted container
 path such as `/music`, rather than the corresponding host path. The process
 running Gharmonize needs read access to these folders.
 
+### Forgotten Player password
+
+Passwords are stored only as a hash, so an old password cannot be shown. To set
+a new one, select **Forgot your password?** on the Player sign-in page, enter the
+Gharmonize administrator password, choose the account and enter the new password.
+The account is then signed out on all other devices, including the Android client.
+
+The administrator password is accepted there only from the home network or the
+computer running Gharmonize, and wrong attempts count together with those of the
+Gharmonize sign-in. A Player administrator who is signed in can also change passwords
+in **Administration → Users & access**.
+
 ### Explore from Search
 
 Leave the search box empty on Android or the web to browse **New releases**,
@@ -123,7 +135,7 @@ four minutes, whichever comes first, if it is longer than 30 seconds. Songs wait
 on the server for up to 13 days when the service cannot be reached. ListenBrainz
 is free and only needs the user's token. Last.fm also needs an API key and
 shared secret from the administrator, and Last.fm gives these only to accounts
-with a paid Pro subscription.
+with a paid Pro subscription. Keys created earlier keep working.
 
 ### Speakers and TVs
 

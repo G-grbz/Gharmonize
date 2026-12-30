@@ -33,7 +33,7 @@ export function appVersion() {
 // can be unit-tested without loading the full settings module.
 async function defaultAdminBridge() {
   const mod = await import('../settings.js')
-  return { getSession: mod.getAdminSessionFromRequest, verifyPassword: mod.verifyAdminPassword }
+  return { getSession: mod.getAdminSessionFromRequest, verifyPassword: mod.verifyAdminPassword, tryPassword: mod.tryAdminPassword }
 }
 
 const KNOWN_ERRORS = [PlayerAuthError, LibraryError, CatalogError, BridgeError, OnlineError, DiscoveryError, ArtistSplitError, FollowError, HealthError, BackupError, ScrobbleError, CastError, SubsonicError, SearchHistoryError]
@@ -153,6 +153,42 @@ export function createPlayerRouter(ctx, { adminBridge = defaultAdminBridge, getM
     const issued = auth.issueToken(user.id, { kind: 'session', name: webName(deviceName), platform: 'web', ip: req.ip })
     setSessionCookie(req, res, issued.token)
     res.json({ user, expiresAt: issued.expiresAt })
+  })
+
+  // Forgotten Player password. Only a hash is stored, so it can be replaced but
+  // never shown. The Gharmonize administrator approves (session or password);
+  // the password is not accepted from outside the home network, where it could
+  // be guessed at leisure.
+  const recoveryLimiter = rateLimit(5, 60_000)
+  const authorizeRecovery = async (req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    if (req.gharmonizeAdmin) return next()
+    if (!['loopback', 'lan'].includes(req.playerNetwork)) {
+      return sendError(res, 403, 'RESET_HOME_ONLY', 'The password can only be reset from the home network.')
+    }
+    const b = await getAdminBridge()
+    const result = b.tryPassword(req, req.body?.adminPassword)
+    if (result === 'limited') return sendError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many attempts. Try again later.')
+    if (result !== 'ok') {
+      return sendError(res, 401, 'GHARMONIZE_ADMIN_REQUIRED', 'The Gharmonize administrator password is wrong.')
+    }
+    next()
+  }
+
+  router.post('/auth/recovery', recoveryLimiter, authorizeRecovery, (_req, res) => {
+    res.json({ users: auth.listUsers().filter((u) => !u.disabled).map(({ id, username, displayName, role }) => ({ id, username, displayName, role })) })
+  })
+
+  router.post('/auth/reset-password', recoveryLimiter, authorizeRecovery, (req, res) => {
+    const { userId, password, deviceName } = req.body || {}
+    const target = auth.listUsers().find((u) => u.id === intParam(userId) && !u.disabled)
+    if (!target) return sendError(res, 404, 'USER_NOT_FOUND', 'This account was not found.')
+    // An empty value would leave the password as it is.
+    const user = auth.updateUser(target.id, { password: String(password ?? '') })
+    console.log(`🔑 [player] Password of "${target.username}" was reset by the Gharmonize administrator.`)
+    const issued = auth.issueToken(target.id, { kind: 'session', name: webName(deviceName), platform: 'web', ip: req.ip })
+    setSessionCookie(req, res, issued.token)
+    res.json({ user })
   })
 
   router.post('/auth/logout', (req, res) => {

@@ -163,8 +163,51 @@ function loginGate(status, notice = null) {
     h('p', { class: 'gate__text', text: t('player.auth.loginHint', { name: status?.name || 'Gharmonize Player' }) }),
     notice ? h('p', { class: 'note', text: `${t('player.pair.failed')} ${notice}` }) : null,
     form,
+    h('button', { type: 'button', class: 'btn btn--ghost btn--block', text: t('player.auth.forgot'), onclick: () => recoveryGate(status) }),
     h('p', { class: 'gate__foot' }, h('a', { href: '/', text: t('player.nav.gharmonize') })))
   setTimeout(() => username.focus(), 50)
+}
+
+// Forgotten password: the Gharmonize administrator password (or session)
+// approves, then the account and its new password are chosen.
+function recoveryGate(status) {
+  const adminPassword = h('input', { class: 'input', type: 'password', autocomplete: 'off', required: true })
+  const showForm = (text, fields, submitLabel, onSubmit) => {
+    const error = h('p', { class: 'form-error', hidden: true })
+    const submit = h('button', { type: 'submit', class: 'btn btn--primary btn--block', text: submitLabel })
+    const form = h('form', { class: 'stack' }, ...fields, error, submit)
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      submit.disabled = true
+      error.hidden = true
+      try { await onSubmit() } catch (err) {
+        error.textContent = errorText(err)
+        error.hidden = false
+        submit.disabled = false
+      }
+    })
+    gateFrame(
+      h('h1', { class: 'gate__title', text: t('player.reset.title') }),
+      h('p', { class: 'gate__text', text }),
+      form,
+      h('button', { type: 'button', class: 'btn btn--ghost btn--block', text: t('player.reset.back'), onclick: () => loginGate(status) }))
+    setTimeout(() => form.querySelector('input,select')?.focus(), 50)
+  }
+  const chooseAccount = async () => {
+    const approval = { adminPassword: adminPassword.value || undefined }
+    const { users } = await post('/auth/recovery', approval)
+    const account = h('select', { class: 'input', required: true }, users.map((u) => h('option', { value: String(u.id), text: u.displayName && u.displayName !== u.username ? `${u.displayName} (${u.username})` : u.username })))
+    const password = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', required: true, minlength: 8 })
+    const repeat = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', required: true, minlength: 8 })
+    showForm(t('player.reset.choose'), [field(t('player.reset.account'), account), field(t('player.reset.password'), password), field(t('player.reset.repeat'), repeat)], t('player.reset.submit'), async () => {
+      if (password.value !== repeat.value) throw new ApiError(400, 'PASSWORD_MISMATCH')
+      await post('/auth/reset-password', { ...approval, userId: Number(account.value), password: password.value, deviceName: deviceLabel() })
+      await start()
+    })
+  }
+  showForm(t('player.reset.text'),
+    [status?.gharmonizeAdmin ? h('p', { class: 'note note--ok' }, icon('checkCircle', { size: 16 }), t('player.setup.adminSession')) : field(t('player.setup.adminPassword'), adminPassword)],
+    t('player.reset.continue'), chooseAccount)
 }
 
 function setupGate(status) {

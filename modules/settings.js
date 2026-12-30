@@ -726,6 +726,16 @@ function isRateLimited(req) {
 }
 function clearRateLimit(req) { loginAttempts.delete(clientKey(req)) }
 
+// The administrator password asked for outside the sign-in page. Attempts count
+// together with those of the sign-in, so this is no second way to guess it.
+// Returns 'ok' | 'wrong' | 'limited'.
+export function tryAdminPassword(req, password) {
+  if (isRateLimited(req)) return 'limited'
+  if (!verifyAdminPassword(password)) return 'wrong'
+  clearRateLimit(req)
+  return 'ok'
+}
+
 // Public gate status. It exposes only the access mode and authorization state, never admin settings.
 router.get('/access/status', rateLimit(120, 60_000), (req, res) => {
   cleanupAccessRequests()

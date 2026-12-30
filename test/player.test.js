@@ -197,11 +197,12 @@ async function setupPlayer(t, { mode = 'off' } = {}) {
   })
   await service.context.scanner.requestScan('all')
 
-  const currentMode = { value: mode }
+  const currentMode = { value: mode, attemptsLeft: Infinity }
   const router = createPlayerRouter(service.context, {
     adminBridge: () => ({
       getSession: (req) => req.get('x-test-gharmonize-admin') === 'yes',
-      verifyPassword: (pw) => pw === 'GharmonizeAdmin1'
+      verifyPassword: (pw) => pw === 'GharmonizeAdmin1',
+      tryPassword: (_req, pw) => (currentMode.attemptsLeft-- <= 0 ? 'limited' : pw === 'GharmonizeAdmin1' ? 'ok' : 'wrong')
     }),
     getMode: () => currentMode.value
   })
@@ -401,6 +402,48 @@ test('player end-to-end: setup, login, catalog, search, stream, personal data', 
   assert.equal(r.status, 200)
   r = await call('GET', '/me')
   assert.equal(r.status, 401)
+})
+
+test('a forgotten password is replaced only with the Gharmonize administrator', async (t) => {
+  const { call, service, currentMode } = await setupPlayer(t)
+  const admin = { adminPassword: 'GharmonizeAdmin1' }
+  await call('POST', '/setup', { body: { username: 'gokhan', password: 'supersecret', ...admin } })
+  const { id } = service.context.auth.listUsers()[0]
+
+  let r = await call('POST', '/auth/recovery', { body: { adminPassword: 'guess' }, auth: 'none' })
+  assert.equal(r.status, 401)
+  assert.equal(r.body.users, undefined, 'account names stay private')
+  r = await call('POST', '/auth/reset-password', { body: { userId: id, password: 'brandnew1' }, auth: 'none' })
+  assert.equal(r.status, 401)
+
+  // Out of attempts, the right password does not help either.
+  currentMode.attemptsLeft = 0
+  r = await call('POST', '/auth/recovery', { body: admin, auth: 'none' })
+  assert.deepEqual([r.status, r.body.error.code, r.body.users], [429, 'TOO_MANY_ATTEMPTS', undefined])
+  currentMode.attemptsLeft = Infinity
+
+  // From outside, even the right password is refused.
+  currentMode.value = 'any'
+  r = await call('POST', '/auth/recovery', { body: admin, headers: { 'x-forwarded-for': '8.8.8.8' }, auth: 'none' })
+  assert.equal(r.status, 403)
+  assert.equal(r.body.error.code, 'RESET_HOME_ONLY')
+
+  r = await call('POST', '/auth/recovery', { body: admin, auth: 'none' })
+  assert.equal(r.status, 200)
+  assert.deepEqual(r.body.users.map((u) => u.username), ['gokhan'])
+  r = await call('POST', '/auth/reset-password', { headers: { 'x-test-gharmonize-admin': 'yes', 'x-forwarded-for': '192.168.1.9' }, body: { userId: id, password: '' }, auth: 'none' })
+  assert.equal(r.status, 400)
+  assert.equal(r.body.error.code, 'WEAK_PASSWORD')
+  r = await call('POST', '/auth/reset-password', { headers: { 'x-forwarded-for': '192.168.1.9' }, body: { ...admin, userId: id, password: 'brandnew1' }, raw: true, auth: 'none' })
+  assert.equal(r.status, 200)
+  assert.match(r.headers.get('set-cookie'), /gharmonize_player_session=.+/, 'signed in with the new password')
+
+  r = await call('GET', '/me')
+  assert.equal(r.status, 401, 'older sessions are closed')
+  r = await call('POST', '/auth/login', { body: { username: 'gokhan', password: 'supersecret' }, auth: 'none' })
+  assert.equal(r.status, 401)
+  r = await call('POST', '/auth/login', { body: { username: 'gokhan', password: 'brandnew1' } })
+  assert.equal(r.status, 200)
 })
 
 test('pairing, device tokens and revocation', async (t) => {
