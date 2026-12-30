@@ -10,6 +10,6 @@
     "node": ">=22.12.0"
   },
   "dependencies": {
-    "tar-v8": "npm:tar@^8.0.5"
+    "tar-v8": "npm:tar@^8.2.3"
   }
 }
