@@ -63,7 +63,7 @@ export class SettingsManager {
             { id: 'tab-youtube', icon: 'youtube', label: 'settings.tabs.youtube', fields: ['f_YT_SEARCH_RESULTS', 'f_YOUTUBE_HOURLY_BUDGET', 'f_YT_DEFAULT_REGION', 'f_YT_LANG'] },
             { id: 'tab-cookies', icon: 'cookies', label: 'settings.nav.cookies', note: 'settings.cookies.note', fields: ['f_YTDLP_COOKIES_FROM_BROWSER', 'f_YTDLP_COOKIES', 'f_YT_UI_FORCE_COOKIES', 'f_YT_STRIP_COOKIES', 'f_YTM_AUTH_USER'] },
             { id: 'tab-titles', icon: 'titles', label: 'settings.nav.titles', fields: ['f_FILENAME_TEMPLATE', 'f_FILENAME_TEMPLATE_VIDEO', 'f_APPLE_TAG_FALLBACK', 'f_RETAG_ONLINE_METADATA', 'f_TITLE_CLEAN_PIPE', 'f_CLEAN_SUFFIXES', 'f_CLEAN_PHRASES', 'f_CLEAN_PARENS'] },
-            { id: 'tab-advanced', icon: 'advanced', label: 'settings.nav.advanced', fields: ['f_GHARMONIZE_WEB_BINARIES', 'f_YTDLP_BIN', 'f_FFMPEG_BIN', 'f_GHARMONIZE_FFMPEG_CHANNEL', 'f_YTDLP_AUDIO_LIMIT_RATE', 'f_YTDLP_FRAGMENT_CONCURRENCY', 'f_YTDLP_UA', 'f_YTDLP_EXTRA', 'f_YT_ACCEPT_LANGUAGE', 'f_YT_FORCE_IPV4', 'f_YT_403_WORKAROUNDS', 'f_YT_SEARCH_TIMEOUT_MS', 'f_YT_SEARCH_STAGGER_MS', 'f_AUTOMIX_ALL_TIMEOUT_MS', 'f_AUTOMIX_PAGE_TIMEOUT_MS', 'f_PLAYLIST_ALL_TIMEOUT_MS', 'f_PLAYLIST_PAGE_TIMEOUT_MS', 'f_PLAYLIST_META_TIMEOUT_MS', 'f_PLAYLIST_META_FALLBACK_TIMEOUT_MS'] },
+            { id: 'tab-advanced', icon: 'advanced', label: 'settings.nav.advanced', fields: ['f_GHARMONIZE_WEB_BINARIES', 'f_FFMPEG_BIN', 'f_MKVMERGE_BIN', 'f_YTDLP_BIN', 'f_DENO_BIN', 'f_GHARMONIZE_FFMPEG_CHANNEL', 'f_YTDLP_AUDIO_LIMIT_RATE', 'f_YTDLP_FRAGMENT_CONCURRENCY', 'f_YTDLP_UA', 'f_YTDLP_EXTRA', 'f_YT_ACCEPT_LANGUAGE', 'f_YT_FORCE_IPV4', 'f_YT_403_WORKAROUNDS', 'f_YT_SEARCH_TIMEOUT_MS', 'f_YT_SEARCH_STAGGER_MS', 'f_AUTOMIX_ALL_TIMEOUT_MS', 'f_AUTOMIX_PAGE_TIMEOUT_MS', 'f_PLAYLIST_ALL_TIMEOUT_MS', 'f_PLAYLIST_PAGE_TIMEOUT_MS', 'f_PLAYLIST_META_TIMEOUT_MS', 'f_PLAYLIST_META_FALLBACK_TIMEOUT_MS'] },
             { id: 'tab-widget', icon: 'widget', label: 'settings.tabs.widgetKey' },
             { id: 'tab-updates', icon: 'updates', label: 'settings.tabs.updates' },
             { id: 'tab-password', icon: 'password', label: 'settings.tabs.password' }
@@ -461,6 +461,18 @@ export class SettingsManager {
                 <label for="f_FFMPEG_BIN" class="settings-field-label">FFMPEG_BIN</label>
                 <div class="settings-field-hint muted" data-i18n="settings.ffmpegBin"></div>
                 <input id="f_FFMPEG_BIN" type="text" placeholder="" data-i18n-ph="ph.ffmpegBin">
+                </div>
+
+                <div class="form-group">
+                <label for="f_MKVMERGE_BIN" class="settings-field-label">MKVMERGE_BIN</label>
+                <div class="settings-field-hint muted" data-i18n="settings.mkvmergeBin"></div>
+                <input id="f_MKVMERGE_BIN" type="text" placeholder="" data-i18n-ph="ph.mkvmergeBin">
+                </div>
+
+                <div class="form-group">
+                <label for="f_DENO_BIN" class="settings-field-label">DENO_BIN</label>
+                <div class="settings-field-hint muted" data-i18n="settings.denoBin"></div>
+                <input id="f_DENO_BIN" type="text" placeholder="" data-i18n-ph="ph.denoBin">
                 </div>
 
                 <div class="form-group">
@@ -862,6 +874,9 @@ export class SettingsManager {
                     <button type="button" id="refreshBinariesBtn" class="btn-outline" style="flex:1;" data-i18n="settings.binaryRefreshBtn">
                     ${this.t('settings.binaryRefreshBtn')}
                     </button>
+                    <button type="button" id="showToolsBtn" class="btn-outline" style="flex:1;" data-i18n="settings.showTools">
+                    ${this.t('settings.showTools')}
+                    </button>
                 </div>
                 <div id="refreshBinariesResult" class="settings-field-hint muted"></div>
                 </div>
@@ -925,6 +940,7 @@ export class SettingsManager {
         }
     };
     document.getElementById('refreshBinariesBtn').onclick = () => this.refreshBinaries();
+    document.getElementById('showToolsBtn').onclick = () => window.dispatchEvent(new CustomEvent('gharmonize:tools-window'));
 
     document.getElementById('reloadBtn').onclick = () => this.loadSettings();
     document.getElementById('saveBtn').onclick = () => this.saveSettings();
@@ -1138,6 +1154,12 @@ export class SettingsManager {
         }
     }
 
+    // Opens the dialog on one of its tabs (after signing in, if needed).
+    openTab(tabId) {
+        this.open();
+        this.activateSettingsTab?.(tabId);
+    }
+
     // Closes close in the browser UI layer.
     close() {
     if (this.modal) {
@@ -1300,6 +1322,8 @@ export class SettingsManager {
             document.getElementById('f_ENRICH_SPOTIFY_FOR_YT').value = s.ENRICH_SPOTIFY_FOR_YT || '1';
             document.getElementById('f_MEDIA_COMMENT').value = s.MEDIA_COMMENT || 'Gharmonize';
             document.getElementById('f_FFMPEG_BIN').value = s.FFMPEG_BIN || '';
+            document.getElementById('f_MKVMERGE_BIN').value = s.MKVMERGE_BIN || '';
+            document.getElementById('f_DENO_BIN').value = s.DENO_BIN || '';
             document.getElementById('f_GHARMONIZE_FFMPEG_CHANNEL').value = s.GHARMONIZE_FFMPEG_CHANNEL === 'master' ? 'master' : 'stable';
             this.syncFfmpegChannelWarning();
             document.getElementById('f_TRUST_PROXY').value = s.TRUST_PROXY || '0';
@@ -1387,6 +1411,8 @@ export class SettingsManager {
                 MEDIA_COMMENT: document.getElementById('f_MEDIA_COMMENT').value.trim(),
                 YTDLP_BIN: document.getElementById('f_YTDLP_BIN').value.trim(),
                 FFMPEG_BIN: document.getElementById('f_FFMPEG_BIN').value.trim(),
+                MKVMERGE_BIN: document.getElementById('f_MKVMERGE_BIN').value.trim(),
+                DENO_BIN: document.getElementById('f_DENO_BIN').value.trim(),
                 GHARMONIZE_FFMPEG_CHANNEL: document.getElementById('f_GHARMONIZE_FFMPEG_CHANNEL').value,
                 TRUST_PROXY: document.getElementById('f_TRUST_PROXY').value,
                 UPLOAD_MAX_BYTES: document.getElementById('f_UPLOAD_MAX_BYTES').value.trim(),
@@ -1428,7 +1454,11 @@ export class SettingsManager {
             }
         };
 
+        // New tool paths are started once before saving; that can take a while.
+        const btn = document.getElementById('saveBtn');
         try {
+            btn?.classList.add('btn-loading');
+            if (btn) btn.disabled = true;
             const r = await fetch('/api/settings', {
                 method: 'POST',
                 headers: {
@@ -1445,16 +1475,20 @@ export class SettingsManager {
 
             if (!r.ok) {
                 const e = await r.json().catch(() => ({}));
-                throw new Error(e?.error?.message || this.t('errors.saveFailed'));
+                const key = `errors.${e?.error?.code}`;
+                const text = e?.error?.tool ? this.t(key, { tool: e.error.tool }) : key;
+                throw new Error((text !== key && text) || e?.error?.message || this.t('errors.saveFailed'));
             }
 
+            const saved = await r.json().catch(() => ({}));
+            if (saved.toolsRecheck) window.dispatchEvent(new CustomEvent('gharmonize:binaries-refresh-started'));
             await window.app?.reloadUiConfig?.();
             window.dispatchEvent(new CustomEvent('gharmonize:access-config-changed'));
             window.dispatchEvent(new CustomEvent('gharmonize:player-toggle'));
 
             modalManager.showAlert({
                 title: this.t('settings.title') || 'Ayarlar',
-                message: this.t('settings.saved', 'Settings saved.'),
+                message: this.t(saved.toolsRecheck ? 'settings.savedToolPaths' : 'settings.saved', 'Settings saved.'),
                 type: 'success'
             });
         } catch (e) {
@@ -1463,6 +1497,9 @@ export class SettingsManager {
                 message: this.t('settings.errorSaving', 'Failed to save settings.') + ': ' + e.message,
                 type: 'danger'
             });
+        } finally {
+            btn?.classList.remove('btn-loading');
+            if (btn) btn.disabled = false;
         }
     }
 

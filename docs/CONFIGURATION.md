@@ -738,6 +738,18 @@ FFMPEG_BIN=/usr/local/bin/ffmpeg
 FFMPEG_BIN=C:\ffmpeg\bin\ffmpeg.exe
 ```
 
+### `MKVMERGE_BIN` and `DENO_BIN`
+
+Optional paths of MKVToolNix (`mkvmerge`) and Deno:
+
+```dotenv
+MKVMERGE_BIN=C:/Program Files/MKVToolNix/mkvmerge.exe
+DENO_BIN=C:/tools/deno.exe
+```
+
+These paths, `FFMPEG_BIN` and `YTDLP_BIN` can also be entered in Settings →
+Advanced, where the folder of the program is accepted as well.
+
 ### `GHARMONIZE_FFMPEG_CHANNEL`
 Selects the BtbN channel used by the automatic FFmpeg manager. `stable` is the default and selects the newest compatible release-branch build. `master` is an unrestricted explicit opt-in to the latest development snapshot: it does **not** silently downgrade to an older stable build just because NVENC is unavailable. Settings displays a warning below the master selection: NVIDIA hardware encoding currently requires an API-13.1-compatible driver; software conversion remains available on incompatible devices. New candidates must still pass executable and software conversion checks, and a last-known-good pair is preserved for rollback. Switching channels takes effect on the next binary refresh or restart, even if the old channel's cache is still fresh.
 

@@ -4,6 +4,11 @@ import { safeFrameRate } from "./videoTimeline.js";
 
 const _cache = new Map();
 
+// Forgets probed encoders, e.g. after FFmpeg was installed or replaced.
+export function clearFfmpegCapsCache() {
+  _cache.clear();
+}
+
 // Runs run for core application logic.
 function run(bin, args, timeoutMs = 4000) {
   return new Promise((resolve) => {

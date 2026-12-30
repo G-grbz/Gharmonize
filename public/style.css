@@ -4334,10 +4334,6 @@ body.retag-mode #normalUrlActions {
   display: flex;
 }
 
-.binary-startup-overlay.is-ready {
-  display: none;
-}
-
 .track-extractor-section {
   border: 1px solid color-mix(in oklab,var(--border) 85%,transparent);
   border-radius: var(--radius-sm);
@@ -4538,12 +4534,6 @@ body.retag-mode #normalUrlActions {
   margin: 0;
 }
 
-.binary-startup-overlay__text {
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.5;
-}
-
 .retag-directory-footer {
   align-items: center;
   border-top: 1px solid var(--border);
@@ -4580,52 +4570,9 @@ body.retag-mode #normalUrlActions {
   padding: 10px 12px;
 }
 
-.binary-startup-overlay {
-  align-items: center;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  background: color-mix(in oklab,var(--bg) 55%,transparent);
-  display: flex;
-  inset: 0;
-  justify-content: center;
-  padding: 20px;
-  position: fixed;
-  z-index: 10050;
-}
-
-.binary-startup-overlay__card {
-  align-items: center;
-  background: color-mix(in oklab,var(--bg-elev) 92%,transparent);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-3);
-  color: var(--text);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: min(92vw,520px);
-  padding: 22px 26px;
-  text-align: center;
-}
-
-.binary-startup-overlay__spinner {
-  animation: binaryStartupSpin .8s linear infinite;
-  border: 3px solid color-mix(in oklab,var(--primary) 22%,transparent);
-  border-radius: 50%;
-  border-top-color: var(--primary);
-  height: 30px;
-  width: 30px;
-}
-
 .ytlive-ui-btn span[aria-hidden=true] {
   font-size: 15px;
   line-height: 1;
-}
-
-@keyframes binaryStartupSpin {
-  to {
-    transform: rotate(1turn);
-  }
 }
 
 .jobs-access-card--approved .jobs-access-card__actions {

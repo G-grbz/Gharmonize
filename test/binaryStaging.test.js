@@ -17,6 +17,13 @@ test("Deno update staging verifies an allowlisted executable basename", () => {
   assert.ok(safeProcess.includes('case "deno": return execFile("deno"'));
 });
 
+test("version checks tolerate a slow first start of a downloaded executable", () => {
+  const timeout = Number(binaries.match(/const BINARY_VERIFY_TIMEOUT_MS = ([\d_]+);/)?.[1].replaceAll("_", ""));
+  assert.ok(timeout >= 30_000);
+  assert.equal(binaries.match(/timeout: BINARY_VERIFY_TIMEOUT_MS,/g)?.length, 4);
+  assert.equal(/timeout: \d/.test(binaries), false);
+});
+
 test("download suffixes remain data/archive staging only, not executable dispatch tokens", () => {
   assert.equal(safeProcess.includes('yt-dlp.download'), false);
   assert.equal(safeProcess.includes('deno.download'), false);

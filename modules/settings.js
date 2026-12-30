@@ -5,7 +5,7 @@ import crypto from 'crypto'
 import { initializeDynamicBinaries, IS_DOCKER } from './binaries.js'
 import { rateLimit } from './rateLimit.js'
 import { RULED_SETTING_KEYS, TOOL_UPDATES_KEY, TOOL_UPDATES_DOCKER_KEY, describeRuledSetting, normalizeRuledSetting } from './settingRules.js'
-import { normalizeTrustedExecutableSetting } from './safeProcess.js'
+import { TOOL_PATH_SETTINGS, resolveToolPathSetting, assertToolStarts } from './toolPaths.js'
 import { getBinariesInfo, clearBinariesInfoCache } from './binariesInfo.js'
 import { writeEnvFileSync } from './envFile.js'
 import { getRuntimeEnvironmentInfo } from './runtimeEnvironment.js'
@@ -41,7 +41,7 @@ const MAX_ACCESS_REQUESTS = 200
 const ACTIVE_ACCESS_GRANTS_PATH = path.join(process.env.DATA_DIR || process.cwd(), 'temporary-access-grants.json')
 const MAX_TEMP_ACCESS_MS = 5 * 365 * 24 * 60 * 60 * 1000
 const SENSITIVE_KEYS = new Set(['SPOTIFY_CLIENT_SECRET', 'DEEZER_ARL', 'HOMEPAGE_WIDGET_KEY', 'GHARMONIZE_PLAYER_TUNNEL_TOKEN'])
-const EXECUTABLE_SETTING_KEYS = new Set(['YTDLP_BIN', 'FFMPEG_BIN'])
+const EXECUTABLE_SETTING_KEYS = Object.keys(TOOL_PATH_SETTINGS)
 let sessionGeneration = 1
 const loginAttempts = new Map()
 const accessRequests = new Map()
@@ -54,7 +54,7 @@ const ALLOWED_KEYS = [
   'PREFER_SPOTIFY_TAGS','TITLE_CLEAN_PIPE','YTDLP_UA','YTDLP_COOKIES',
   'YTDLP_COOKIES_FROM_BROWSER','YTDLP_EXTRA','YT_STRIP_COOKIES','YT_DEFAULT_REGION','YT_LANG','YTM_AUTH_USER',
   'YT_ACCEPT_LANGUAGE','YT_FORCE_IPV4','YT_403_WORKAROUNDS','ENRICH_SPOTIFY_FOR_YT','MEDIA_COMMENT',
-  'YTDLP_BIN','FFMPEG_BIN','GHARMONIZE_FFMPEG_CHANNEL','TRUST_PROXY','TRUSTED_PROXY_CIDRS',
+  ...EXECUTABLE_SETTING_KEYS,'GHARMONIZE_FFMPEG_CHANNEL','TRUST_PROXY','TRUSTED_PROXY_CIDRS',
   'UPLOAD_MAX_BYTES','TRACK_EXTRACTOR_SHELL_INTEGRATION','FRONTEND_UI','YOUTUBE_QUICK_ADD_LIMIT',
   'YTLIVE_MUSIC_TITLE','YTLIVE_MUSIC_SUBTITLE','SPOTIFY_DEBUG_MARKET','CLEAN_SUFFIXES','CLEAN_PHRASES',
   'CLEAN_PARENS','PREVIEW_MAX_ENTRIES','AUTOMIX_ALL_TIMEOUT_MS','AUTOMIX_PAGE_TIMEOUT_MS',
@@ -105,15 +105,27 @@ function applyAllowedEnvValue(key, value) {
     case 'ENRICH_SPOTIFY_FOR_YT': process.env.ENRICH_SPOTIFY_FOR_YT = value; return;
     case 'MEDIA_COMMENT': process.env.MEDIA_COMMENT = value; return;
     case 'YTDLP_BIN': {
-      const executable = normalizeTrustedExecutableSetting(normalized, 'yt-dlp')
+      const executable = resolveToolPathSetting(normalized, 'yt-dlp')
       if (executable) process.env.YTDLP_BIN = executable
       else delete process.env.YTDLP_BIN
       return
     }
     case 'FFMPEG_BIN': {
-      const executable = normalizeTrustedExecutableSetting(normalized, 'ffmpeg')
+      const executable = resolveToolPathSetting(normalized, 'ffmpeg')
       if (executable) process.env.FFMPEG_BIN = executable
       else delete process.env.FFMPEG_BIN
+      return
+    }
+    case 'MKVMERGE_BIN': {
+      const executable = resolveToolPathSetting(normalized, 'mkvmerge')
+      if (executable) process.env.MKVMERGE_BIN = executable
+      else delete process.env.MKVMERGE_BIN
+      return
+    }
+    case 'DENO_BIN': {
+      const executable = resolveToolPathSetting(normalized, 'deno')
+      if (executable) process.env.DENO_BIN = executable
+      else delete process.env.DENO_BIN
       return
     }
     case 'GHARMONIZE_FFMPEG_CHANNEL': process.env.GHARMONIZE_FFMPEG_CHANNEL = value; return;
@@ -977,6 +989,8 @@ router.get('/settings', authMiddleware, rateLimit(60, 60_000), (_req, res) => {
   for (const k of ALLOWED_KEYS) {
     let val = env.get(k) ?? getEnv(k) ?? ''
     if (SENSITIVE_KEYS.has(k) && val) val = '••••••••'
+    // The path in use, also when it comes from the deployment and not the env file.
+    if (EXECUTABLE_SETTING_KEYS.includes(k)) val = getEnv(k)
     if (k === 'GHARMONIZE_FFMPEG_CHANNEL') val = getEnv(k) === 'master' ? 'master' : 'stable'
     if (k === 'TRUST_PROXY') val = ['1','true','yes','on'].includes(String(getEnv(k)).toLowerCase()) ? '1' : '0'
     if (k === 'GHARMONIZE_PLAYER_ENABLED') val = normalizePlayerEnabled(getEnv(k))
@@ -998,7 +1012,7 @@ router.get('/settings', authMiddleware, rateLimit(60, 60_000), (_req, res) => {
 })
 
 // Custom Gharmonize rateLimit middleware is applied on this route.
-router.post('/settings', authMiddleware, rateLimit(30, 60_000), express.json(), (req, res) => {
+router.post('/settings', authMiddleware, rateLimit(30, 60_000), express.json(), async (req, res) => {
   const incoming = (req.body && req.body.settings) || {}; const env = parseEnv(); const updates = {}
   const locked = new Set(lockedRuledSettings())
   for (const k of ALLOWED_KEYS) {
@@ -1022,6 +1036,7 @@ router.post('/settings', authMiddleware, rateLimit(30, 60_000), express.json(), 
     }
     if (typeof v !== 'undefined' && v !== null) updates[k] = String(v)
   }
+  let toolPathsChanged = false
   try {
     for (const key of RULED_SETTING_KEYS) {
       if (Object.prototype.hasOwnProperty.call(updates, key)) updates[key] = normalizeRuledSetting(key, updates[key])
@@ -1067,7 +1082,15 @@ router.post('/settings', authMiddleware, rateLimit(30, 60_000), express.json(), 
 
     for (const key of EXECUTABLE_SETTING_KEYS) {
       if (Object.prototype.hasOwnProperty.call(updates, key)) {
-        updates[key] = normalizeTrustedExecutableSetting(updates[key], key === 'YTDLP_BIN' ? 'yt-dlp' : 'ffmpeg')
+        const tool = TOOL_PATH_SETTINGS[key]
+        const before = String(process.env[key] || '').trim()
+        // An unchanged path must not block saving other settings, even if its
+        // drive is unplugged right now.
+        if (String(updates[key]).trim() === before) { delete updates[key]; continue }
+        updates[key] = resolveToolPathSetting(updates[key], tool)
+        if (updates[key] === before) continue
+        if (updates[key]) await assertToolStarts(updates[key], tool)
+        toolPathsChanged = true
       }
     }
     if (Object.prototype.hasOwnProperty.call(updates, 'YTDLP_EXTRA')) {
@@ -1079,8 +1102,9 @@ router.post('/settings', authMiddleware, rateLimit(30, 60_000), express.json(), 
   } catch (error) {
     return res.status(400).json({
       error: {
-        code: 'INVALID_ADVANCED_SETTING',
-        message: error?.message || 'Invalid executable setting'
+        code: error?.name === 'ToolPathError' ? error.code : 'INVALID_ADVANCED_SETTING',
+        message: error?.message || 'Invalid executable setting',
+        ...(error?.tool ? { tool: error.tool } : {})
       }
     })
   }
@@ -1112,7 +1136,11 @@ router.post('/settings', authMiddleware, rateLimit(30, 60_000), express.json(), 
     clearActiveAccessGrants()
   }
   process.emit('gharmonize:settings-updated', { updates })
-  res.json({ ok: true, appliedInMemory: true })
+  // New tool paths are used right away; what is still missing is looked for again.
+  if (toolPathsChanged) {
+    initializeDynamicBinaries({ rerun: true }).catch((error) => console.warn('[binaries] check after a path change failed:', error?.message || error))
+  }
+  res.json({ ok: true, appliedInMemory: true, toolsRecheck: toolPathsChanged })
 })
 
 // Custom Gharmonize rateLimit middleware is applied on this route.

@@ -9,6 +9,7 @@ import { modalManager } from './ModalManager.js';
 import { settingsManager } from './SettingsManager.js';
 import { RetagManager } from './RetagManager.js';
 import { MusicUrlQueueManager } from './MusicUrlQueueManager.js';
+import { toolSetup } from '../shared/toolSetup.js';
 
 export class MediaConverterApp {
     // Initializes class state and defaults for the browser UI layer.
@@ -58,7 +59,8 @@ export class MediaConverterApp {
             await this.videoManager.initialize();
         }
 
-        this.loadFfmpegCaps();
+        toolSetup.start().then(() => this.loadToolDetails());
+        window.addEventListener('gharmonize:tools-ready', () => this.loadToolDetails());
         this.loadOutputLocations();
         this.retagManager.initialize();
         this.musicUrlQueueManager.initialize();
@@ -70,10 +72,15 @@ export class MediaConverterApp {
         this.loadLocalFiles();
         this.renderBinaryFooterLabel();
         this.scheduleBinaryStatusPoll(0);
+        this.scheduleBinaryVersionRefresh();
+    }
+
+    // Loads what is read from the tools themselves, once they can be started.
+    loadToolDetails() {
+        this.loadFfmpegCaps();
         this.loadBinaryVersions().catch(err => {
             console.error('Failed to load binary versions:', err);
         });
-        this.scheduleBinaryVersionRefresh();
     }
 
     // Loads output locations for the browser UI layer.
@@ -1533,6 +1540,8 @@ export class MediaConverterApp {
     async loadBinaryVersions() {
         try {
             const res = await fetch('/api/binaries', { cache: 'no-store' });
+            // Still being prepared: loaded again when the tools are ready.
+            if (res.status === 503) return;
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
 

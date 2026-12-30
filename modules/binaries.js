@@ -12,6 +12,7 @@ import { assertPathWithinAny } from "./security.js";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { areWebBinariesEnabled } from "./settingRules.js";
+import { classifyToolError, createSpeedMeter, isRetryableDownloadError } from "./binaryProgress.js";
 import {
   isSameYtDlpRelease,
   normalizeYtDlpVersion,
@@ -41,6 +42,12 @@ const webBinariesEnabled = () => areWebBinariesEnabled(process.env, { inDocker: 
 const webForceDockerOverride = () => IS_DOCKER && process.env.GHARMONIZE_WEB_BINARIES_IN_DOCKER === "1";
 const WEB_TIMEOUT_MS = Math.max(1000, Number(process.env.GHARMONIZE_WEB_TIMEOUT_MS || 5000));
 const WEB_TTL_MS = Math.max(60_000, Number(process.env.GHARMONIZE_WEB_TTL_MS || (6 * 60 * 60 * 1000)));
+// The first start of a freshly downloaded executable can be slow on Windows:
+// antivirus scans it, and yt-dlp then unpacks its one-file bundle to disk.
+const BINARY_VERIFY_TIMEOUT_MS = 60_000;
+// Downloads: tries per file, and how long a connection may stay silent.
+const DOWNLOAD_ATTEMPTS = 3;
+const DOWNLOAD_STALL_MS = 45_000;
 const HTTP_HEADERS = {
   "User-Agent": "Gharmonize-Binaries"
 };
@@ -128,11 +135,25 @@ function findOnPath(exeName) {
   return null;
 }
 
+// FFprobe and mkvpropedit ship next to FFmpeg and mkvmerge. When only the main
+// program has a configured path, its companion is taken from the same folder.
+const COMPANION_OF = { FFPROBE_BIN: "FFMPEG_BIN", MKVPROPEDIT_BIN: "MKVMERGE_BIN" };
+function findConfiguredCompanion(envVarName, baseName) {
+  const main = String(process.env[COMPANION_OF[envVarName]] || "").trim();
+  if (!main || !path.isAbsolute(main)) return null;
+  const candidate = path.join(path.dirname(main), pickExeName(baseName));
+  return isExecutable(candidate) ? candidate : null;
+}
+
 // Resolves bin for core application logic.
 function resolveBin(envVarName, baseName) {
-  if (process.env[envVarName]) {
-    return process.env[envVarName];
+  const configured = String(process.env[envVarName] || "").trim();
+  if (configured) {
+    return configured;
   }
+
+  const companion = findConfiguredCompanion(envVarName, baseName);
+  if (companion) return companion;
 
   const exeName = pickExeName(baseName);
   if (PACKAGED_BIN_DIR) {
@@ -314,17 +335,74 @@ function createDynamicBinariesStatus() {
 }
 
 let dynamicBinariesStatus = createDynamicBinariesStatus();
+// Tools that were already usable when the current run started.
+let toolsPresentAtStart = new Set();
+const WORKING_TOOL_STATES = new Set(["checking", "downloading", "extracting", "verifying"]);
+
+// The programs behind each tool, with the paths in use right now.
+function listToolFiles(toolKey) {
+  switch (toolKey) {
+    case "ffmpeg": return [
+      { name: "ffmpeg", env: "FFMPEG_BIN", path: FFMPEG_BIN },
+      { name: "ffprobe", env: "FFPROBE_BIN", path: FFPROBE_BIN }
+    ];
+    case "mkvmerge": return [
+      { name: "mkvmerge", env: "MKVMERGE_BIN", path: MKVMERGE_BIN },
+      { name: "mkvpropedit", env: "MKVPROPEDIT_BIN", path: MKVPROPEDIT_BIN }
+    ];
+    case "ytdlp": return [{ name: "yt-dlp", env: "YTDLP_BIN", path: YTDLP_BIN }];
+    case "deno": return [{ name: "deno", env: "DENO_BIN", path: DENO_BIN }];
+    default: return [];
+  }
+}
+
+// Returns the full path of an installed program, or null when it is missing.
+function locateBinary(binPath) {
+  const value = String(binPath || "").trim();
+  if (!value) return null;
+  const located = path.basename(value) === value ? findOnPath(value) : path.resolve(value);
+  if (!isExecutable(located)) return null;
+  try { return fs.statSync(located).isFile() ? located : null; } catch { return null; }
+}
+
+function isToolPresent(toolKey) {
+  return listToolFiles(toolKey).every((file) => locateBinary(file.path));
+}
+
+function describeToolSource(files) {
+  if (files.some((file) => String(process.env[file.env] || "").trim())) return "configured";
+  const dir = path.dirname(path.resolve(String(files[0]?.path || "")));
+  if (dir === path.resolve(WEB_CACHE_DIR)) return "managed";
+  if ([PACKAGED_BIN_DIR, DEV_BIN_DIR].filter(Boolean).some((root) => dir === path.resolve(root))) return "bundled";
+  return "system";
+}
+
+// Adds what the setup window shows: file locations and whether it is usable.
+function describeTool(toolKey, state) {
+  const files = listToolFiles(toolKey);
+  const located = files.map((file) => ({ name: file.name, path: locateBinary(file.path) || file.path, exists: !!locateBinary(file.path) }));
+  const present = located.every((file) => file.exists);
+  // While a tool is being replaced its files may be half written, so only
+  // count it as usable when it already was before this run.
+  const working = dynamicBinariesStatus.active && WORKING_TOOL_STATES.has(state.status);
+  return {
+    ...state,
+    source: describeToolSource(files),
+    files: located,
+    available: present && !state.broken && (!working || toolsPresentAtStart.has(toolKey))
+  };
+}
 
 // Returns a detached runtime binary status snapshot.
 export function getDynamicBinariesStatus() {
+  const tools = Object.fromEntries(
+    Object.entries(dynamicBinariesStatus.tools || {}).map(([toolKey, value]) => [toolKey, describeTool(toolKey, value)])
+  );
   return {
     ...dynamicBinariesStatus,
-    tools: Object.fromEntries(
-      Object.entries(dynamicBinariesStatus.tools || {}).map(([toolKey, value]) => [
-        toolKey,
-        { ...value }
-      ])
-    )
+    folder: WEB_CACHE_DIR,
+    missing: Object.keys(tools).filter((toolKey) => !tools[toolKey].available),
+    tools
   };
 }
 
@@ -375,6 +453,32 @@ function startDynamicBinaryTask(toolKey, phase, message = "") {
         label,
         status: phase,
         message: message || "",
+        downloaded: 0,
+        total: 0,
+        speed: 0,
+        attempt: 1,
+        updatedAt: now
+      }
+    }
+  };
+}
+
+// Reports progress of the tool being worked on; a phase moves it to its next
+// step (downloading → extracting → verifying).
+function updateCurrentBinaryTask(patch = {}, phase = "") {
+  const toolKey = dynamicBinariesStatus.currentTool;
+  if (!toolKey) return;
+  const now = Date.now();
+  dynamicBinariesStatus = {
+    ...dynamicBinariesStatus,
+    ...(phase ? { phase } : {}),
+    updatedAt: now,
+    tools: {
+      ...dynamicBinariesStatus.tools,
+      [toolKey]: {
+        ...dynamicBinariesStatus.tools[toolKey],
+        ...patch,
+        ...(phase ? { status: phase, speed: 0 } : {}),
         updatedAt: now
       }
     }
@@ -382,7 +486,7 @@ function startDynamicBinaryTask(toolKey, phase, message = "") {
 }
 
 // Marks a runtime binary task as finished.
-function finishDynamicBinaryTask(toolKey, status, message = "") {
+function finishDynamicBinaryTask(toolKey, status, message = "", patch = {}) {
   const label = DYNAMIC_BINARY_TOOL_LABELS[toolKey] || toolKey;
   const now = Date.now();
   const isCurrentTool = dynamicBinariesStatus.currentTool === toolKey;
@@ -397,6 +501,8 @@ function finishDynamicBinaryTask(toolKey, status, message = "") {
       [toolKey]: {
         ...(dynamicBinariesStatus.tools?.[toolKey] || createDynamicBinaryToolState(toolKey)),
         label,
+        speed: 0,
+        ...patch,
         status,
         message: message || "",
         updatedAt: now
@@ -476,24 +582,52 @@ function assertTrustedBinaryUrl(rawUrl) {
   }
 }
 
-// Downloads a runtime binary/archive with origin, size and optional SHA-256 verification.
-async function downloadToFile(url, filePath, headers = HTTP_HEADERS, expectedDigest = "") {
-  assertTrustedBinaryUrl(url);
-  const res = await fetchWithTimeout(url, { headers, redirect: "follow" });
-  if (!res.ok || !res.body) throw new Error(`Download failed (${res.status} ${res.statusText})`);
+// One attempt of downloadToFile(); reports bytes and speed while it runs.
+async function downloadOnce(url, filePath, headers) {
+  const res = await fetchWithTimeout(url, { headers, redirect: "follow" }, Math.max(WEB_TIMEOUT_MS, 20_000));
+  if (!res.ok || !res.body) {
+    throw Object.assign(new Error(`Download failed (${res.status} ${res.statusText})`), { httpStatus: res.status });
+  }
   assertTrustedBinaryUrl(res.url || url);
 
   const declared = Number(res.headers.get("content-length") || 0);
   if (declared > MAX_BINARY_DOWNLOAD_BYTES) throw new Error(`Runtime binary exceeds download size limit (${declared} bytes)`);
 
   await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-  let downloaded = 0;
+  const total = res.headers.get("content-encoding") ? 0 : declared;
+  const meter = createSpeedMeter();
+  updateCurrentBinaryTask({ downloaded: 0, total, speed: 0 });
   const source = Readable.fromWeb(res.body);
+  // A connection that stays open without sending anything would never end.
+  const stallTimer = setTimeout(() => source.destroy(new Error("Download stalled")), DOWNLOAD_STALL_MS);
   source.on("data", (chunk) => {
-    downloaded += chunk.length;
-    if (downloaded > MAX_BINARY_DOWNLOAD_BYTES) source.destroy(new Error("Runtime binary exceeds download size limit"));
+    stallTimer.refresh();
+    if (meter.add(chunk.length)) updateCurrentBinaryTask({ downloaded: meter.bytes, speed: meter.speed });
+    if (meter.bytes > MAX_BINARY_DOWNLOAD_BYTES) source.destroy(new Error("Runtime binary exceeds download size limit"));
   });
-  await pipeline(source, fs.createWriteStream(filePath, { mode: 0o600 }));
+  try {
+    await pipeline(source, fs.createWriteStream(filePath, { mode: 0o600 }));
+  } finally {
+    clearTimeout(stallTimer);
+  }
+  updateCurrentBinaryTask({ downloaded: meter.bytes, total: total || meter.bytes, speed: meter.speed });
+}
+
+// Downloads a runtime binary/archive with origin, size and optional SHA-256 verification.
+async function downloadToFile(url, filePath, headers = HTTP_HEADERS, expectedDigest = "") {
+  assertTrustedBinaryUrl(url);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await downloadOnce(url, filePath, headers);
+      break;
+    } catch (error) {
+      await fs.promises.rm(filePath, { force: true }).catch(() => {});
+      if (attempt >= DOWNLOAD_ATTEMPTS || !isRetryableDownloadError(error)) throw error;
+      console.warn(`[binaries] download interrupted (${error.message}); trying again`);
+      updateCurrentBinaryTask({ attempt: attempt + 1, downloaded: 0, speed: 0 });
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+    }
+  }
 
   const expected = normalizeSha256Digest(expectedDigest);
   if (expected) {
@@ -503,6 +637,7 @@ async function downloadToFile(url, filePath, headers = HTTP_HEADERS, expectedDig
       throw new Error(`SHA-256 mismatch for runtime binary (expected ${expected}, got ${actual})`);
     }
   }
+  updateCurrentBinaryTask({ installed: true });
 }
 
 // Returns latest release payload from GitHub for web binary cache.
@@ -558,6 +693,7 @@ async function fetchLatestMkvToolNixVersion() {
 
 // Extracts zip file for web binary cache.
 async function extractZip(zipPath, outputDir) {
+  updateCurrentBinaryTask({}, "extracting");
   if (process.platform === "win32") {
     const safeZip = String(zipPath).replace(/'/g, "''");
     const safeOut = String(outputDir).replace(/'/g, "''");
@@ -600,6 +736,7 @@ async function extract7z(archivePath, outputDir) {
 
 // Extracts an archive based on its file name for web binary cache.
 async function extractArchive(archivePath, outputDir) {
+  updateCurrentBinaryTask({}, "extracting");
   const fileName = path.basename(String(archivePath || "")).toLowerCase();
   if (fileName.endsWith(".zip")) {
     await extractZip(archivePath, outputDir);
@@ -665,7 +802,7 @@ function isExecutable(filePath) {
 // Verifies executable by running version command.
 async function verifyBinary(binaryPath, args = ["--version"]) {
   await execFileAsync(binaryPath, args, {
-    timeout: 8000,
+    timeout: BINARY_VERIFY_TIMEOUT_MS,
     windowsHide: true,
     env: getBinaryRuntimeEnv()
   });
@@ -704,7 +841,7 @@ async function verifyVersionedBinary(
   args = ["--version"]
 ) {
   const { stdout, stderr } = await execFileAsync(binaryPath, args, {
-    timeout: 8000,
+    timeout: BINARY_VERIFY_TIMEOUT_MS,
     windowsHide: true,
     env: getBinaryRuntimeEnv()
   });
@@ -1216,7 +1353,7 @@ async function writeMkvToolNixLinuxWrapper(wrapperPath, appImagePath, binaryName
 // Reads the installed yt-dlp stable version from its version command.
 async function readYtDlpVersion(binaryPath) {
   const { stdout, stderr } = await execFileAsync(binaryPath, ["--version"], {
-    timeout: 8000,
+    timeout: BINARY_VERIFY_TIMEOUT_MS,
     windowsHide: true,
     env: getBinaryRuntimeEnv()
   });
@@ -1293,6 +1430,7 @@ async function ensureLatestYtDlp(meta, options = {}) {
     if (process.platform !== "win32") {
       await fs.promises.chmod(tmpPath, 0o755).catch(() => {});
     }
+    updateCurrentBinaryTask({}, "verifying");
     const downloadedVersion = await readYtDlpVersion(tmpPath);
     if (!isSameYtDlpRelease(downloadedVersion, tag)) {
       throw new Error(
@@ -1315,7 +1453,7 @@ async function ensureLatestYtDlp(meta, options = {}) {
 // Reads the installed Deno stable version from its version command.
 async function readDenoVersion(binaryPath) {
   const { stdout, stderr } = await execFileAsync(binaryPath, ["--version"], {
-    timeout: 8000,
+    timeout: BINARY_VERIFY_TIMEOUT_MS,
     windowsHide: true,
     env: getBinaryRuntimeEnv()
   });
@@ -1402,6 +1540,7 @@ async function ensureLatestDeno(meta, options = {}) {
     const exeName = pickExeName("deno");
     const extractedPath = await findFileRecursive(extractDir, exeName);
     await copyExecutable(extractedPath, tmpExecutablePath);
+    updateCurrentBinaryTask({}, "verifying");
     const downloadedVersion = await readDenoVersion(tmpExecutablePath);
     if (!isSameDenoRelease(downloadedVersion, tag)) {
       throw new Error(
@@ -1467,6 +1606,7 @@ async function downloadNvencCompatibleArchive(latestRelease, rejectedAsset, avai
       await extractArchive(archive, extractDir);
       await copyExecutable(await findFileRecursive(extractDir, pickExeName("ffmpeg")), pair.ffmpegPath);
       await copyExecutable(await findFileRecursive(extractDir, pickExeName("ffprobe")), pair.ffprobePath);
+      updateCurrentBinaryTask({}, "verifying");
       const validation = await inspectFfmpegPair(pair.ffmpegPath, pair.ffprobePath, asset.name);
       if (validation.basic && validation.nvenc.ok) {
         console.log(`[binaries] NVENC compatibility candidate passed: ${asset.name}`);
@@ -1640,6 +1780,7 @@ async function ensureLatestFfmpegTools(meta, options = {}) {
       const extractedFfprobe = await findFileRecursive(extractDir, pickExeName("ffprobe"));
       await copyExecutable(extractedFfmpeg, ffmpegFinalPath);
       await copyExecutable(extractedFfprobe, ffprobeFinalPath);
+      updateCurrentBinaryTask({}, "verifying");
       candidateValidation = await inspectFfmpegPair(ffmpegFinalPath, ffprobeFinalPath, assetName);
     }
 
@@ -1879,6 +2020,7 @@ async function ensureLatestMkvmerge(meta, options = {}) {
       await downloadToFile(url, tmpAppImagePath, HTTP_HEADERS, process.env.GHARMONIZE_MKVMERGE_SHA256);
       await fs.promises.rename(tmpAppImagePath, appImagePath);
       await fs.promises.chmod(appImagePath, 0o755).catch(() => {});
+      updateCurrentBinaryTask({}, "verifying");
       await writeMkvToolNixLinuxWrapper(wrapperPath, appImagePath, "mkvmerge");
       await writeMkvToolNixLinuxWrapper(
         propeditWrapperPath,
@@ -1968,6 +2110,7 @@ async function ensureLatestMkvmerge(meta, options = {}) {
       await copyExecutable(extractedMkvmerge, finalPath);
       await copyExecutable(extractedMkvpropedit, helperPath);
 
+      updateCurrentBinaryTask({}, "verifying");
       await verifyVersionedBinary(finalPath, "mkvmerge", ["--version"]);
       await verifyVersionedBinary(helperPath, "mkvpropedit", ["--version"]);
 
@@ -2005,272 +2148,311 @@ export let DENO_BIN = resolveBin("DENO_BIN", "deno");
 
 let initPromise = null;
 
-// Initializes web-first binary resolution for runtime tools.
+// Starts every program of a tool once to see whether the installed copy works.
+async function isInstalledToolUsable(toolKey) {
+  try {
+    for (const file of listToolFiles(toolKey)) {
+      const located = locateBinary(file.path);
+      if (!located) return false;
+      await verifyVersionedBinary(located, file.name, [toolKey === "ffmpeg" ? "-version" : "--version"]);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Ends a failed download: an installed copy (also one the user placed in the
+// tools folder by hand) keeps working, otherwise the tool is reported missing.
+async function settleFailedTool(toolKey, error, fallbackMessage) {
+  const message = error?.message || fallbackMessage;
+  const errorKind = classifyToolError(error);
+  if (await isInstalledToolUsable(toolKey)) {
+    finishDynamicBinaryTask(toolKey, "ready", `${fallbackMessage}; using the installed copy`, { updateError: message, errorKind });
+  } else {
+    finishDynamicBinaryTask(toolKey, "error", message, { errorKind, broken: true });
+  }
+}
+
+// A path entered by the administrator is used as it is; it only has to exist.
+function finishConfiguredTool(toolKey, message) {
+  if (isToolPresent(toolKey)) finishDynamicBinaryTask(toolKey, "skipped", message);
+  else finishDynamicBinaryTask(toolKey, "error", "The configured path was not found", { errorKind: "path" });
+}
+
+// Initializes web-first binary resolution for runtime tools. A plain call joins
+// a run in progress; force downloads again, and rerun (after a path changed in
+// Settings) waits for the current run and then checks once more.
 export async function initializeDynamicBinaries(options = {}) {
   const force = !!options.force;
 
-  if (initPromise && !force) return initPromise;
-
-  if (initPromise && force) {
-    await initPromise.catch(() => {});
-  }
+  if (initPromise && !force && !options.rerun) return initPromise;
+  while (initPromise) await initPromise.catch(() => {});
 
   resetDynamicBinariesStatus(force);
 
-  initPromise = (async () => {
-    const result = {
-      webEnabled: webBinariesEnabled(),
-      forced: force,
-      cacheDir: WEB_CACHE_DIR,
-      ffmpegPath: FFMPEG_BIN,
-      ffprobePath: FFPROBE_BIN,
-      mkvmergePath: MKVMERGE_BIN,
-      mkvpropeditPath: MKVPROPEDIT_BIN,
-      ytdlpPath: YTDLP_BIN,
-      denoPath: DENO_BIN,
-      updated: false
+  const run = runDynamicBinariesInit(force);
+  initPromise = run;
+  const release = () => {
+    if (initPromise === run) initPromise = null;
+    // Paths or versions may have changed: caches about the old ones are dropped.
+    process.emit("gharmonize:binaries-updated");
+  };
+  run.then(release, release);
+  return run;
+}
+
+async function runDynamicBinariesInit(force) {
+  const result = {
+    webEnabled: webBinariesEnabled(),
+    forced: force,
+    cacheDir: WEB_CACHE_DIR,
+    ffmpegPath: FFMPEG_BIN,
+    ffprobePath: FFPROBE_BIN,
+    mkvmergePath: MKVMERGE_BIN,
+    mkvpropeditPath: MKVPROPEDIT_BIN,
+    ytdlpPath: YTDLP_BIN,
+    denoPath: DENO_BIN,
+    updated: false
+  };
+
+  try {
+    // Re-resolve after dotenv and runtime env overrides.
+    FFMPEG_BIN = resolveBin("FFMPEG_BIN", "ffmpeg");
+    FFPROBE_BIN = resolveBin("FFPROBE_BIN", "ffprobe");
+    MKVMERGE_BIN = resolveBin("MKVMERGE_BIN", "mkvmerge");
+    MKVPROPEDIT_BIN = resolveBin("MKVPROPEDIT_BIN", "mkvpropedit");
+    YTDLP_BIN = resolveBin("YTDLP_BIN", "yt-dlp");
+    DENO_BIN = resolveBin("DENO_BIN", "deno");
+    result.ffmpegPath = FFMPEG_BIN;
+    result.ffprobePath = FFPROBE_BIN;
+    result.mkvmergePath = MKVMERGE_BIN;
+    result.mkvpropeditPath = MKVPROPEDIT_BIN;
+    result.ytdlpPath = YTDLP_BIN;
+    result.denoPath = DENO_BIN;
+    toolsPresentAtStart = new Set(Object.keys(DYNAMIC_BINARY_TOOL_LABELS).filter(isToolPresent));
+
+    if (!webBinariesEnabled()) {
+      updateDynamicBinariesStatus({
+        active: false,
+        phase: "disabled",
+        currentTool: null,
+        currentToolLabel: "",
+        completedAt: Date.now(),
+        message: "Web-managed binaries are disabled"
+      });
+      return result;
+    }
+
+    await fs.promises.mkdir(WEB_CACHE_DIR, { recursive: true }).catch(() => {});
+    const meta = readJsonFile(WEB_META_FILE, {});
+    let shouldSaveMeta = false;
+
+    const shouldOverride = (
+      envVarName,
+      currentPath = "",
+      { preferNativeInDocker = false } = {}
+    ) => {
+      const explicitEnvPath = String(process.env[envVarName] || "").trim();
+      if (explicitEnvPath) {
+        return false;
+      }
+      if (envVarName === "FFPROBE_BIN" && findConfiguredCompanion(envVarName, "ffprobe")) return false;
+      if (force) return true;
+      if (
+        preferNativeInDocker &&
+        IS_DOCKER &&
+        !webForceDockerOverride() &&
+        isExecutable(currentPath)
+      ) {
+        return false;
+      }
+      return true;
     };
 
-    try {
-      // Re-resolve after dotenv and runtime env overrides.
-      FFMPEG_BIN = resolveBin("FFMPEG_BIN", "ffmpeg");
-      FFPROBE_BIN = resolveBin("FFPROBE_BIN", "ffprobe");
-      MKVMERGE_BIN = resolveBin("MKVMERGE_BIN", "mkvmerge");
-      MKVPROPEDIT_BIN = resolveBin("MKVPROPEDIT_BIN", "mkvpropedit");
-      YTDLP_BIN = resolveBin("YTDLP_BIN", "yt-dlp");
-      DENO_BIN = resolveBin("DENO_BIN", "deno");
-      result.ffmpegPath = FFMPEG_BIN;
-      result.ffprobePath = FFPROBE_BIN;
-      result.mkvmergePath = MKVMERGE_BIN;
-      result.mkvpropeditPath = MKVPROPEDIT_BIN;
-      result.ytdlpPath = YTDLP_BIN;
-      result.denoPath = DENO_BIN;
-
-      if (!webBinariesEnabled()) {
-        updateDynamicBinariesStatus({
-          active: false,
-          phase: "disabled",
-          currentTool: null,
-          currentToolLabel: "",
-          completedAt: Date.now(),
-          message: "Web-managed binaries are disabled"
-        });
-        return result;
-      }
-
-      await fs.promises.mkdir(WEB_CACHE_DIR, { recursive: true }).catch(() => {});
-      const meta = readJsonFile(WEB_META_FILE, {});
-      let shouldSaveMeta = false;
-
-      const shouldOverride = (
-        envVarName,
-        currentPath = "",
-        { preferNativeInDocker = false } = {}
-      ) => {
-        const explicitEnvPath = String(process.env[envVarName] || "").trim();
-        if (explicitEnvPath) {
-          return false;
-        }
-        if (force) return true;
-        if (
-          preferNativeInDocker &&
-          IS_DOCKER &&
-          !webForceDockerOverride() &&
-          isExecutable(currentPath)
-        ) {
-          return false;
-        }
-        return true;
-      };
-
-      if (
-        shouldOverride("FFMPEG_BIN", FFMPEG_BIN) ||
-        shouldOverride("FFPROBE_BIN", FFPROBE_BIN)
-      ) {
-        try {
-          startDynamicBinaryTask(
-            "ffmpeg",
-            "checking",
-            force ? "Refreshing ffmpeg / ffprobe" : "Checking ffmpeg / ffprobe"
-          );
-          const latestFfmpegTools = await ensureLatestFfmpegTools(meta, { force });
-          if (latestFfmpegTools) {
-            dynamicBinariesStatus.tools.ffmpeg = {
-              ...dynamicBinariesStatus.tools.ffmpeg,
-              channel: getFfmpegChannel(),
-              sdkTier: latestFfmpegTools.validation?.sdkTier || null,
-              nvencAvailable: !!latestFfmpegTools.validation?.nvenc?.ok,
-              nvencDetail: latestFfmpegTools.validation?.nvenc?.detail || ""
-            };
-            if (shouldOverride("FFMPEG_BIN")) {
-              FFMPEG_BIN = latestFfmpegTools.ffmpegPath;
-              result.ffmpegPath = FFMPEG_BIN;
-            }
-            if (shouldOverride("FFPROBE_BIN")) {
-              FFPROBE_BIN = latestFfmpegTools.ffprobePath;
-              result.ffprobePath = FFPROBE_BIN;
-            }
-            shouldSaveMeta = true;
-            if (!latestFfmpegTools.validation?.nvenc?.ok) {
-              console.warn(`[binaries] FFmpeg / FFprobe ready; NVENC unavailable: ${latestFfmpegTools.validation?.nvenc?.detail || "encoder not available"}`);
-              finishDynamicBinaryTask("ffmpeg", "ready", `${getFfmpegChannel()} FFmpeg / FFprobe ready; NVENC unavailable, software conversion available`);
-            } else if (latestFfmpegTools.rejectedCandidate) {
-              const rollbackSource = String(latestFfmpegTools.source || "fallback");
-              console.warn(
-                `[binaries] FFmpeg candidate rejected; keeping ${rollbackSource}: ` +
-                `${latestFfmpegTools.rejectedCandidate.reason || "runtime validation failed"}`
-              );
-              finishDynamicBinaryTask(
-                "ffmpeg",
-                "ready",
-                `FFmpeg candidate rejected; using ${rollbackSource}`
-              );
-            } else {
-              finishDynamicBinaryTask(
-                "ffmpeg",
-                "ready",
-                latestFfmpegTools.source === "btbn-master"
-                  ? "ffmpeg / ffprobe master ready"
-                  : "ffmpeg / ffprobe stable ready"
-              );
-            }
-          } else {
-            finishDynamicBinaryTask("ffmpeg", "skipped", "Using existing ffmpeg / ffprobe");
+    if (
+      shouldOverride("FFMPEG_BIN", FFMPEG_BIN) ||
+      shouldOverride("FFPROBE_BIN", FFPROBE_BIN)
+    ) {
+      try {
+        startDynamicBinaryTask(
+          "ffmpeg",
+          "checking",
+          force ? "Refreshing ffmpeg / ffprobe" : "Checking ffmpeg / ffprobe"
+        );
+        const latestFfmpegTools = await ensureLatestFfmpegTools(meta, { force });
+        if (latestFfmpegTools) {
+          dynamicBinariesStatus.tools.ffmpeg = {
+            ...dynamicBinariesStatus.tools.ffmpeg,
+            channel: getFfmpegChannel(),
+            sdkTier: latestFfmpegTools.validation?.sdkTier || null,
+            nvencAvailable: !!latestFfmpegTools.validation?.nvenc?.ok,
+            nvencDetail: latestFfmpegTools.validation?.nvenc?.detail || ""
+          };
+          if (shouldOverride("FFMPEG_BIN")) {
+            FFMPEG_BIN = latestFfmpegTools.ffmpegPath;
+            result.ffmpegPath = FFMPEG_BIN;
           }
-        } catch (err) {
-          if (meta.ffmpegRejected) shouldSaveMeta = true;
-          // Network/archive failure must not invalidate an already installed
-          // software-capable pair (NVENC is optional, FFmpeg is not).
-          let cached = await inspectPairMaybe(allowedDesktopFfmpegPair(activeFfmpegPairFromMeta(meta)));
-          if (!cached?.validation?.basic) cached = await inspectPairMaybe(allowedDesktopFfmpegPair(lastKnownGoodPairFromMeta(meta)));
-          if (cached?.validation?.basic) {
-            if (shouldOverride("FFMPEG_BIN")) result.ffmpegPath = FFMPEG_BIN = cached.ffmpegPath;
-            if (shouldOverride("FFPROBE_BIN")) result.ffprobePath = FFPROBE_BIN = cached.ffprobePath;
-            finishDynamicBinaryTask("ffmpeg", "ready", "FFmpeg refresh unavailable; using verified cached FFmpeg / FFprobe");
-          } else {
-            finishDynamicBinaryTask("ffmpeg", "error", err.message || "ffmpeg / ffprobe refresh failed");
+          if (shouldOverride("FFPROBE_BIN")) {
+            FFPROBE_BIN = latestFfmpegTools.ffprobePath;
+            result.ffprobePath = FFPROBE_BIN;
           }
-          console.warn(isPackagedElectron
-            ? "[binaries] Managed ffmpeg/ffprobe initialization failed (system fallback disabled):"
-            : "[binaries] ffmpeg/ffprobe web latest unavailable, fallback active:", err.message);
-        }
-      } else {
-        finishDynamicBinaryTask("ffmpeg", "skipped", "Using configured ffmpeg / ffprobe path");
-      }
-
-      if (
-        shouldOverride("MKVMERGE_BIN", MKVMERGE_BIN, { preferNativeInDocker: true })
-      ) {
-        try {
-          startDynamicBinaryTask(
-            "mkvmerge",
-            "checking",
-            force ? "Refreshing mkvmerge" : "Checking mkvmerge"
-          );
-          const latestMkvmerge = await ensureLatestMkvmerge(meta, { force });
-          if (latestMkvmerge) {
-            MKVMERGE_BIN = latestMkvmerge;
-            if (!process.env.MKVPROPEDIT_BIN && meta?.mkvmerge?.helperPath) {
-              MKVPROPEDIT_BIN = meta.mkvmerge.helperPath;
-            }
-            result.mkvmergePath = MKVMERGE_BIN;
-            result.mkvpropeditPath = MKVPROPEDIT_BIN;
-            shouldSaveMeta = true;
-            finishDynamicBinaryTask("mkvmerge", "ready", "mkvmerge ready");
+          shouldSaveMeta = true;
+          if (!latestFfmpegTools.validation?.nvenc?.ok) {
+            console.warn(`[binaries] FFmpeg / FFprobe ready; NVENC unavailable: ${latestFfmpegTools.validation?.nvenc?.detail || "encoder not available"}`);
+            finishDynamicBinaryTask("ffmpeg", "ready", `${getFfmpegChannel()} FFmpeg / FFprobe ready; NVENC unavailable, software conversion available`);
+          } else if (latestFfmpegTools.rejectedCandidate) {
+            const rollbackSource = String(latestFfmpegTools.source || "fallback");
+            console.warn(
+              `[binaries] FFmpeg candidate rejected; keeping ${rollbackSource}: ` +
+              `${latestFfmpegTools.rejectedCandidate.reason || "runtime validation failed"}`
+            );
+            finishDynamicBinaryTask(
+              "ffmpeg",
+              "ready",
+              `FFmpeg candidate rejected; using ${rollbackSource}`
+            );
           } else {
-            finishDynamicBinaryTask("mkvmerge", "skipped", "Using existing mkvmerge");
+            finishDynamicBinaryTask(
+              "ffmpeg",
+              "ready",
+              latestFfmpegTools.source === "btbn-master"
+                ? "ffmpeg / ffprobe master ready"
+                : "ffmpeg / ffprobe stable ready"
+            );
           }
-        } catch (err) {
-          finishDynamicBinaryTask("mkvmerge", "error", err.message || "mkvmerge refresh failed");
-          console.warn("[binaries] mkvmerge web latest unavailable, fallback active:", err.message);
+        } else {
+          finishDynamicBinaryTask("ffmpeg", "skipped", "Using existing ffmpeg / ffprobe");
         }
-      } else {
-        finishDynamicBinaryTask("mkvmerge", "skipped", "Using configured mkvmerge path");
-      }
-
-      if (shouldOverride("YTDLP_BIN", YTDLP_BIN)) {
-        try {
-          startDynamicBinaryTask(
-            "ytdlp",
-            "checking",
-            force ? "Refreshing yt-dlp" : "Checking yt-dlp"
-          );
-          const latestYtDlp = await ensureLatestYtDlp(meta, { force });
-          if (latestYtDlp) {
-            YTDLP_BIN = latestYtDlp;
-            result.ytdlpPath = YTDLP_BIN;
-            shouldSaveMeta = true;
-            finishDynamicBinaryTask("ytdlp", "ready", "yt-dlp ready");
-          } else {
-            finishDynamicBinaryTask("ytdlp", "skipped", "Using existing yt-dlp");
-          }
-        } catch (err) {
-          finishDynamicBinaryTask("ytdlp", "error", err.message || "yt-dlp refresh failed");
-          console.warn("[binaries] yt-dlp web latest unavailable, fallback active:", err.message);
+      } catch (err) {
+        if (meta.ffmpegRejected) shouldSaveMeta = true;
+        // Network/archive failure must not invalidate an already installed
+        // software-capable pair (NVENC is optional, FFmpeg is not).
+        let cached = await inspectPairMaybe(allowedDesktopFfmpegPair(activeFfmpegPairFromMeta(meta)));
+        if (!cached?.validation?.basic) cached = await inspectPairMaybe(allowedDesktopFfmpegPair(lastKnownGoodPairFromMeta(meta)));
+        if (cached?.validation?.basic) {
+          if (shouldOverride("FFMPEG_BIN")) result.ffmpegPath = FFMPEG_BIN = cached.ffmpegPath;
+          if (shouldOverride("FFPROBE_BIN")) result.ffprobePath = FFPROBE_BIN = cached.ffprobePath;
+          finishDynamicBinaryTask("ffmpeg", "ready", "FFmpeg refresh unavailable; using verified cached FFmpeg / FFprobe");
+        } else {
+          await settleFailedTool("ffmpeg", err, "ffmpeg / ffprobe refresh failed");
         }
-      } else {
-        finishDynamicBinaryTask("ytdlp", "skipped", "Using configured yt-dlp path");
+        console.warn(isPackagedElectron
+          ? "[binaries] Managed ffmpeg/ffprobe initialization failed (system fallback disabled):"
+          : "[binaries] ffmpeg/ffprobe web latest unavailable, fallback active:", err.message);
       }
-
-      if (shouldOverride("DENO_BIN", DENO_BIN)) {
-        try {
-          startDynamicBinaryTask(
-            "deno",
-            "checking",
-            force ? "Refreshing deno" : "Checking deno"
-          );
-          const latestDeno = await ensureLatestDeno(meta, { force });
-          if (latestDeno) {
-            DENO_BIN = latestDeno;
-            result.denoPath = DENO_BIN;
-            shouldSaveMeta = true;
-            finishDynamicBinaryTask("deno", "ready", "deno ready");
-          } else {
-            finishDynamicBinaryTask("deno", "skipped", "Using existing deno");
-          }
-        } catch (err) {
-          finishDynamicBinaryTask("deno", "error", err.message || "deno refresh failed");
-          console.warn("[binaries] deno web latest unavailable, fallback active:", err.message);
-        }
-      } else {
-        finishDynamicBinaryTask("deno", "skipped", "Using configured deno path");
-      }
-
-      if (shouldSaveMeta) {
-        await writeJsonFile(WEB_META_FILE, meta).catch(() => {});
-      }
-      result.updated = shouldSaveMeta;
-      const hasErrors = Object.values(dynamicBinariesStatus.tools || {}).some(
-        (toolState) => toolState?.status === "error"
-      );
-      updateDynamicBinariesStatus({
-        active: false,
-        phase: hasErrors ? "ready_with_errors" : "ready",
-        currentTool: null,
-        currentToolLabel: "",
-        completedAt: Date.now(),
-        message: hasErrors
-          ? "Runtime binaries refreshed with warnings"
-          : "Runtime binaries ready"
-      });
-      return result;
-    } catch (err) {
-      updateDynamicBinariesStatus({
-        active: false,
-        phase: "error",
-        currentTool: null,
-        currentToolLabel: "",
-        completedAt: Date.now(),
-        message: err.message || "Runtime binary init failed"
-      });
-      console.warn("[binaries] dynamic binary init failed, fallback active:", err.message);
-      return result;
-    } finally {
-      initPromise = null;
+    } else {
+      finishConfiguredTool("ffmpeg", "Using configured ffmpeg / ffprobe path");
     }
-  })();
 
-  return initPromise;
+    if (
+      shouldOverride("MKVMERGE_BIN", MKVMERGE_BIN, { preferNativeInDocker: true })
+    ) {
+      try {
+        startDynamicBinaryTask(
+          "mkvmerge",
+          "checking",
+          force ? "Refreshing mkvmerge" : "Checking mkvmerge"
+        );
+        const latestMkvmerge = await ensureLatestMkvmerge(meta, { force });
+        if (latestMkvmerge) {
+          MKVMERGE_BIN = latestMkvmerge;
+          if (!process.env.MKVPROPEDIT_BIN && meta?.mkvmerge?.helperPath) {
+            MKVPROPEDIT_BIN = meta.mkvmerge.helperPath;
+          }
+          result.mkvmergePath = MKVMERGE_BIN;
+          result.mkvpropeditPath = MKVPROPEDIT_BIN;
+          shouldSaveMeta = true;
+          finishDynamicBinaryTask("mkvmerge", "ready", "mkvmerge ready");
+        } else {
+          finishDynamicBinaryTask("mkvmerge", "skipped", "Using existing mkvmerge");
+        }
+      } catch (err) {
+        await settleFailedTool("mkvmerge", err, "mkvmerge refresh failed");
+        console.warn("[binaries] mkvmerge web latest unavailable, fallback active:", err.message);
+      }
+    } else {
+      finishConfiguredTool("mkvmerge", "Using configured mkvmerge path");
+    }
+
+    if (shouldOverride("YTDLP_BIN", YTDLP_BIN)) {
+      try {
+        startDynamicBinaryTask(
+          "ytdlp",
+          "checking",
+          force ? "Refreshing yt-dlp" : "Checking yt-dlp"
+        );
+        const latestYtDlp = await ensureLatestYtDlp(meta, { force });
+        if (latestYtDlp) {
+          YTDLP_BIN = latestYtDlp;
+          result.ytdlpPath = YTDLP_BIN;
+          shouldSaveMeta = true;
+          finishDynamicBinaryTask("ytdlp", "ready", "yt-dlp ready");
+        } else {
+          finishDynamicBinaryTask("ytdlp", "skipped", "Using existing yt-dlp");
+        }
+      } catch (err) {
+        await settleFailedTool("ytdlp", err, "yt-dlp refresh failed");
+        console.warn("[binaries] yt-dlp web latest unavailable, fallback active:", err.message);
+      }
+    } else {
+      finishConfiguredTool("ytdlp", "Using configured yt-dlp path");
+    }
+
+    if (shouldOverride("DENO_BIN", DENO_BIN)) {
+      try {
+        startDynamicBinaryTask(
+          "deno",
+          "checking",
+          force ? "Refreshing deno" : "Checking deno"
+        );
+        const latestDeno = await ensureLatestDeno(meta, { force });
+        if (latestDeno) {
+          DENO_BIN = latestDeno;
+          result.denoPath = DENO_BIN;
+          shouldSaveMeta = true;
+          finishDynamicBinaryTask("deno", "ready", "deno ready");
+        } else {
+          finishDynamicBinaryTask("deno", "skipped", "Using existing deno");
+        }
+      } catch (err) {
+        await settleFailedTool("deno", err, "deno refresh failed");
+        console.warn("[binaries] deno web latest unavailable, fallback active:", err.message);
+      }
+    } else {
+      finishConfiguredTool("deno", "Using configured deno path");
+    }
+
+    if (shouldSaveMeta) {
+      await writeJsonFile(WEB_META_FILE, meta).catch(() => {});
+    }
+    result.updated = shouldSaveMeta;
+    const hasErrors = Object.values(dynamicBinariesStatus.tools || {}).some(
+      (toolState) => toolState?.status === "error"
+    );
+    updateDynamicBinariesStatus({
+      active: false,
+      phase: hasErrors ? "ready_with_errors" : "ready",
+      currentTool: null,
+      currentToolLabel: "",
+      completedAt: Date.now(),
+      message: hasErrors
+        ? "Runtime binaries refreshed with warnings"
+        : "Runtime binaries ready"
+    });
+    return result;
+  } catch (err) {
+    updateDynamicBinariesStatus({
+      active: false,
+      phase: "error",
+      currentTool: null,
+      currentToolLabel: "",
+      completedAt: Date.now(),
+      message: err.message || "Runtime binary init failed"
+    });
+    console.warn("[binaries] dynamic binary init failed, fallback active:", err.message);
+    return result;
+  }
 }
 
 // Handles debug binaries in core application logic.

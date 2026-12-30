@@ -520,7 +520,7 @@ body.gharmonize-access-locked {
   }
 }
 
-body.gharmonize-access-locked #binaryStartupOverlay,body.gharmonize-access-locked #loading-screen {
+body.gharmonize-access-locked #loading-screen {
   display: none !important;
 }
 

@@ -33,6 +33,30 @@ on an NVENC-only failure. Both channels still require working FFmpeg/ffprobe
 executables and a successful software conversion probe. Previously verified
 cached tools remain usable when an update cannot be downloaded.
 
+### Setup window
+
+While tools are missing, a window shows the current step of each tool (download
+size and speed, extraction, verification) and where the files were placed.
+**Send to background** turns it into a small widget; the page stays usable, but
+conversions and downloads start only when the tools are ready. It closes by
+itself when everything is complete. Open it again with **Show tool status** in the
+updates section of Settings.
+
+---
+
+## Computers Without Internet Access
+
+**Copy the files.** On another computer, download the tools from the pages linked
+in the setup window and unpack them. Copy `ffmpeg`, `ffprobe`, `mkvmerge`,
+`mkvpropedit`, `yt-dlp` and `deno` (with `.exe` on Windows) into the tools
+folder shown in the window, then press **Try again**. The desktop app can open
+this folder directly.
+
+**Or enter paths.** If the programs are already installed, enter their paths in
+Settings → Advanced. A program file or its folder is accepted. `ffprobe` is
+taken from the folder of `ffmpeg`, and `mkvpropedit` from the folder of
+`mkvmerge`. Each path is checked when saving and used without a restart.
+
 ---
 
 ## Optional Manual Prefetch

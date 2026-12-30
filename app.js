@@ -25,6 +25,8 @@ import { createPlayerGate, isPlayerEnabled } from './modules/player/gate.js'
 import { resolveServerHost, isLoopbackHost } from './modules/serverHost.js'
 import { getOwnershipTarget, queueOwnershipFix } from './modules/fsOwnership.js'
 import { resolveRuntimeCacheDir } from './modules/runtimeEnvironment.js'
+import { clearFfmpegCapsCache } from './modules/ffmpegCaps.js'
+import { createToolsGate } from './modules/toolsGate.js'
 import {
   FFMPEG_BIN,
   YTDLP_BIN,
@@ -70,9 +72,13 @@ const LOCAL_INPUTS_DIR = process.env.LOCAL_INPUT_DIR
   ? path.resolve(process.env.LOCAL_INPUT_DIR)
   : path.resolve(BASE_DIR, 'local-inputs')
 
+process.on('gharmonize:binaries-updated', () => {
+  clearBinariesInfoCache()
+  clearFfmpegCapsCache()
+})
+
 const dynamicBinariesInitPromise = initializeDynamicBinaries()
   .then((result) => {
-    clearBinariesInfoCache()
     queueOwnershipFix(CACHE_DIR, { recursive: true })
     return result
   })
@@ -459,19 +465,9 @@ app.use(express.static(PUBLIC_DIR))
 // Static assets remain reachable so the browser can render the login/approval gate.
 app.use(appAccessMiddleware)
 
-app.use('/api', async (req, res, next) => {
-  if (req.path === '/binaries/status' || req.path.startsWith('/access/') || req.path === '/auth/login' || req.path === '/auth/logout') {
-    return next()
-  }
-
-  try {
-    await dynamicBinariesInitPromise
-    return next()
-  } catch (err) {
-    console.error('⚠️ [api] runtime binary init wait failed:', err?.message || err)
-    return sendError(res, 'INTERNAL', 'Runtime binary initialization failed', 503)
-  }
-})
+// The page is usable while the tools are being downloaded; only requests that
+// need them are held back.
+app.use('/api', createToolsGate({ getStatus: getDynamicBinariesStatus, startup: dynamicBinariesInitPromise }))
 
 const storage = multer.diskStorage({
   destination: UPLOAD_DIR,
@@ -539,6 +535,17 @@ app.get('/api/binaries/status', (req, res) => {
     });
   }
 });
+
+// "Check again" in the tool setup window. It only fetches what is missing, so
+// it needs no administrator: on a first start nobody is signed in yet.
+app.post('/api/binaries/retry', rateLimit(6, 60_000), (_req, res) => {
+  const status = getDynamicBinariesStatus()
+  const started = !status.active && status.missing.length > 0
+  if (started) {
+    initializeDynamicBinaries().catch((err) => console.warn('⚠️ Tool check failed:', err?.message || err))
+  }
+  res.status(202).json({ ok: true, started })
+})
 
 app.use((err, req, res, next) => {
   if (err?.code === 'LIMIT_FILE_SIZE') {

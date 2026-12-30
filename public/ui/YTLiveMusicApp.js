@@ -18,33 +18,7 @@ import {
   MUSIC_TEXT_DONE_PROGRESS_TTL_MS,
   shouldShowMusicTextOperationProgress
 } from './MusicTextImport.js';
-
-async function waitForRuntimeBinariesReady() {
-  const overlay = document.getElementById('binaryStartupOverlay');
-  if (!overlay) return;
-
-  const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
-
-  while (true) {
-    try {
-      const response = await fetch('/api/binaries/status', { cache: 'no-store' });
-      if (response.ok) {
-        const status = await response.json();
-        if (!status?.active) return;
-      }
-    } catch (error) {
-      console.warn('Runtime binary readiness check failed:', error);
-    }
-    await sleep(500);
-  }
-}
-
-function hideRuntimeBinariesOverlay() {
-  const overlay = document.getElementById('binaryStartupOverlay');
-  if (!overlay) return;
-  overlay.classList.add('is-ready');
-  overlay.setAttribute('aria-busy', 'false');
-}
+import { toolSetup } from '../shared/toolSetup.js';
 
 function isHostOrSubdomain(host, domain) {
   const value = String(host || '').toLowerCase();
@@ -176,11 +150,10 @@ class YTLiveMusicApp {
     }
 
     await accessManager.ensureAccess();
-    // The status endpoint is protected by the access gate. Only poll it after
-    // authorization, and remove the overlay as soon as the tools are ready.
-    const runtimeBinariesReady = waitForRuntimeBinariesReady();
-    runtimeBinariesReady.then(hideRuntimeBinariesOverlay);
-    await runtimeBinariesReady;
+    // The status endpoint is protected by the access gate. Only watch the tools
+    // after authorization; the page itself does not wait for them.
+    toolSetup.openSettings = () => settingsManager.openTab('tab-advanced');
+    const runtimeBinariesReady = toolSetup.start();
 
     window.app = {
       showNotification: (message, type = 'info') => this.notify(message, type),
@@ -199,12 +172,15 @@ class YTLiveMusicApp {
     });
     this.bindEvents();
     this.applyLocalizedUi();
-    void this.resumeMusicTextMatchOperation();
     // Recommendations do not depend on download lists, output formats or the
     // queue snapshot. Start them as soon as access and runtime tools are ready.
-    this.loadMusicHomeShelves();
+    const discovery = runtimeBinariesReady.then(() => {
+      void this.resumeMusicTextMatchOperation();
+      this.loadMusicHomeShelves();
+      return this.search('', { preset: 'energizing' });
+    });
     await Promise.all([
-      this.search('', { preset: 'energizing' }),
+      discovery,
       this.refreshDownloadLists(),
       this.loadUiConfig(),
       this.loadFormats().then(() => this.renderFormatOptions()),

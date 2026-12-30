@@ -19,6 +19,7 @@ function fixture(fetchImpl = () => { throw new Error('Unexpected fetch'); }) {
     accessManager: { async ensureAccess() {} },
     settingsManager: { async initialize() {} },
     accessInboxManager: { initialize() {} },
+    toolSetup: { start: async () => ({ missing: [] }) },
     fetch: fetchImpl,
     console: { warn() {} },
     window: {

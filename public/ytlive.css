@@ -3797,19 +3797,6 @@ section#discover {
   width: 7px;
 }
 
-.binary-startup-overlay {
-  align-items: center;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  background: color-mix(in oklab,var(--bg) 58%,transparent);
-  display: flex;
-  inset: 0;
-  justify-content: center;
-  padding: 20px;
-  position: fixed;
-  z-index: 10050;
-}
-
 .player-navigation__position {
   color: rgba(248,250,252,.72);
   font-size: .68rem;
@@ -3819,36 +3806,6 @@ section#discover {
   min-width: 54px;
   text-align: center;
   user-select: none;
-}
-
-.binary-startup-overlay__card {
-  align-items: center;
-  background: color-mix(in oklab,var(--surface) 92%,transparent);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
-  color: var(--text);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: min(92vw,520px);
-  padding: 22px 26px;
-  text-align: center;
-}
-
-.binary-startup-overlay__spinner {
-  animation: binaryStartupSpin .8s linear infinite;
-  border: 3px solid color-mix(in oklab,var(--accent) 22%,transparent);
-  border-radius: 50%;
-  border-top-color: var(--accent);
-  height: 30px;
-  width: 30px;
-}
-
-.binary-startup-overlay__text {
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.5;
 }
 
 .ytlive-thumb-img:is(.spotlight-art__image,.card-thumb__image,.music-home-card__image) {
@@ -3870,10 +3827,6 @@ section#discover {
 }
 
 .player-navigation__position[hidden] {
-  display: none;
-}
-
-.binary-startup-overlay.is-ready {
   display: none;
 }
 
@@ -3899,12 +3852,6 @@ section#discover {
 
 :root[data-theme=dark] .theme-icon--sun {
   display: block;
-}
-
-@keyframes binaryStartupSpin {
-  to {
-    transform: rotate(1turn);
-  }
 }
 
 .audio-setting-label span {

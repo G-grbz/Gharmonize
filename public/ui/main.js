@@ -7,33 +7,7 @@ import { versionManager } from './VersionManager.js';
 import { TrackExtractorManager } from './TrackExtractorManager.js';
 import { accessManager } from './AccessManager.js';
 import { setupTitlePositioning } from './ClassicLayout.js';
-
-async function waitForRuntimeBinariesReady() {
-    const overlay = document.getElementById('binaryStartupOverlay');
-    if (!overlay) return;
-
-    const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
-
-    while (true) {
-        try {
-            const response = await fetch('/api/binaries/status', { cache: 'no-store' });
-            if (response.ok) {
-                const status = await response.json();
-                if (!status?.active) return;
-            }
-        } catch (error) {
-            console.warn('Runtime binary readiness check failed:', error);
-        }
-        await sleep(500);
-    }
-}
-
-function hideRuntimeBinariesOverlay() {
-    const overlay = document.getElementById('binaryStartupOverlay');
-    if (!overlay) return;
-    overlay.classList.add('is-ready');
-    overlay.setAttribute('aria-busy', 'false');
-}
+import { toolSetup } from '../shared/toolSetup.js';
 
 
 if (typeof window !== 'undefined' && window.electronAPI?.updateLanguage) {
@@ -82,16 +56,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await accessManager.ensureAccess();
     // The binary status route requires application access. Wait until the
-    // login/approval gate resolves before starting its readiness poll.
-    const runtimeBinariesReady = waitForRuntimeBinariesReady();
-    runtimeBinariesReady.then(hideRuntimeBinariesOverlay);
+    // login/approval gate resolves before watching the tools. The page itself
+    // does not wait: the setup window can be sent to the background.
+    toolSetup.openSettings = () => settingsManager.openTab('tab-advanced');
+    const runtimeBinariesReady = toolSetup.start();
 
     const loadingScreen = document.getElementById('loading-screen');
     const mainContent = document.querySelector('.main-content');
     if (loadingScreen) loadingScreen.style.display = 'none';
     if (mainContent) mainContent.style.display = 'block';
-
-    await runtimeBinariesReady;
 
     document.getElementById('jobsEmptyUrlAction')?.addEventListener('click', () => window.focusUrlInput());
     document.getElementById('jobsEmptyFileAction')?.addEventListener('click', () => window.focusFileInput());
@@ -147,8 +120,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     jobsPanelManager.notify = (message, type) => app.showNotification(message, type, type === 'error' ? 'error' : 'queue');
     await app.initialize();
     const trackExtractorManager = new TrackExtractorManager(app);
-    await trackExtractorManager.initialize();
     window.trackExtractorManager = trackExtractorManager;
+    // A video opened from the file manager is analyzed with FFmpeg right away.
+    runtimeBinariesReady
+        .then(() => trackExtractorManager.initialize())
+        .catch((error) => console.error('Track extractor initialization failed:', error));
     setupCollapsibleSections();
     setupTitlePositioning();
     initDiscRipperPanel();

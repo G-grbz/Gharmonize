@@ -60,7 +60,7 @@ test('both UIs wait for access before polling the protected runtime binary statu
   for (const file of ['public/ui/main.js', 'public/ui/YTLiveMusicApp.js']) {
     const source = fs.readFileSync(file, 'utf8');
     const accessReady = source.indexOf('await accessManager.ensureAccess();');
-    const binaryPoll = source.indexOf('const runtimeBinariesReady = waitForRuntimeBinariesReady();');
+    const binaryPoll = source.indexOf('const runtimeBinariesReady = toolSetup.start();');
     assert.ok(accessReady >= 0 && binaryPoll > accessReady, file);
   }
 });

@@ -15,7 +15,8 @@ import {
   MKVMERGE_BIN,
   YTDLP_BIN,
   DENO_BIN,
-  initializeDynamicBinaries
+  initializeDynamicBinaries,
+  getDynamicBinariesStatus
 } from '../modules/binaries.js';
 import { isSafeExternalUrl } from '../modules/security.js';
 import { execFileSafe } from '../modules/safeProcess.js';
@@ -1456,6 +1457,17 @@ ipcMain.handle('open-output-folder', async (_event, subdir = '') => {
     return { success: true, path: targetDir };
   } catch (e) {
     return { success: false, error: e?.message || 'Failed to open output folder' };
+  }
+});
+
+// The folder for tools that are copied by hand on a computer without internet.
+ipcMain.handle('open-tools-folder', async (_event) => {
+  assertTrustedIpcSender(_event);
+  try {
+    const errMsg = await shell.openPath(getDynamicBinariesStatus().folder);
+    return errMsg ? { success: false, error: errMsg } : { success: true };
+  } catch (e) {
+    return { success: false, error: e?.message || 'Failed to open the tools folder' };
   }
 });
 
