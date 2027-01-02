@@ -3,8 +3,9 @@ name: Dependabot Policy
 # Gharmonize policy:
 # - Auto-merge npm indirect patch/minor updates after CI + CodeQL pass.
 # - Auto-merge patch/minor updates for cross-env, nodemon, and wait-on.
-# - Keep direct production dependencies, Electron/electron-builder, GitHub Actions,
-#   and every major update for manual review.
+# - Auto-merge patch/minor updates for dotenv, express-rate-limit, and music-metadata.
+# - Keep other direct production dependencies, Electron/electron-builder, GitHub
+#   Actions, and every major update for manual review.
 
 # GitHub blocks pull_request_target on public repositories by default. The plain
 # pull_request event is enough here: Dependabot branches live in this repository,
@@ -84,6 +85,26 @@ jobs:
 
               if [[ "$safe" == "true" ]]; then
                 reason="allowlisted direct dev dependency patch/minor update"
+              fi
+            elif [[ "$DEPENDENCY_TYPE" == "direct:production" ]]; then
+              # Only these well-tested direct production packages may auto-merge.
+              safe=true
+              IFS=',' read -ra deps <<< "$DEPENDENCY_NAMES"
+              for raw_dep in "${deps[@]}"; do
+                dep="$(echo "$raw_dep" | xargs)"
+                case "$dep" in
+                  dotenv|express-rate-limit|music-metadata)
+                    ;;
+                  *)
+                    safe=false
+                    reason="direct production dependency is not on the auto-merge allowlist"
+                    break
+                    ;;
+                esac
+              done
+
+              if [[ "$safe" == "true" ]]; then
+                reason="allowlisted direct production dependency patch/minor update"
               fi
             fi
           fi
